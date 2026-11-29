@@ -105,6 +105,9 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
     pending: claimPending,
   });
 
+  const handleClaim = () => claimFeature.mutate({ slug, alias: "board", vendor: "human" });
+  const handleUnclaim = () => unclaimFeature.mutate({ slug });
+
   const setTab = (next: PlanningTab) => {
     setTabState(next);
     if (!validateArtifact.isPending) {
@@ -127,8 +130,8 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
             slug={slug}
             title={slug}
             action={claimAction}
-            onClaim={() => claimFeature.mutate({ slug, alias: "board", vendor: "human" })}
-            onUnclaim={() => unclaimFeature.mutate({ slug })}
+            onClaim={handleClaim}
+            onUnclaim={handleUnclaim}
           />
         </div>
         <ErrorText error={error ?? new Error(`Feature '${slug}' was not found.`)} />
@@ -201,8 +204,8 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
             slug={slug}
             title={feature.title}
             action={claimAction}
-            onClaim={() => claimFeature.mutate({ slug, alias: "board", vendor: "human" })}
-            onUnclaim={() => unclaimFeature.mutate({ slug })}
+            onClaim={handleClaim}
+            onUnclaim={handleUnclaim}
           />
           <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
             <Pencil size={12} aria-hidden />
