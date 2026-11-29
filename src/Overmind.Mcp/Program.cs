@@ -59,8 +59,10 @@ if (!await new HostReadinessGate(http, Console.Error)
 }
 
 var workspaceIdentity = new WorkspaceIdentityFile();
-var identityFile = new SessionIdentityFileWriter(new ParentProcessIdSource(), workspaceIdentity: workspaceIdentity);
+var parentProcessId = new ParentProcessIdSource();
+var identityFile = new SessionIdentityFileWriter(parentProcessId, workspaceIdentity: workspaceIdentity);
 var lifecycle = new AgentSessionLifecycle(http);
+AdapterFingerprint.Resolve(parentProcessId);
 
 var prunedIdentityFiles = SessionIdentityFiles.PruneStaleIdentityFiles();
 if (prunedIdentityFiles > 0)
@@ -84,7 +86,8 @@ try
     // The workspace stamp names the row this workspace registered last run; passing it lets the
     // host resume that row (identity and session id survive the restart) instead of minting a
     // fresh placeholder row under which held claims strand.
-    adapterSessionId = await lifecycle.RegisterAsync(alias, vendor, stamp?.SessionId, CancellationToken.None);
+    adapterSessionId = await lifecycle.RegisterAsync(
+        alias, vendor, stamp?.SessionId, AdapterFingerprint.Value, CancellationToken.None);
     AdapterSession.Id = adapterSessionId;
     Console.Error.WriteLine($"[overmind-mcp] session {adapterSessionId} registered");
 }
