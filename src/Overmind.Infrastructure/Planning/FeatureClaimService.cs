@@ -11,15 +11,18 @@ public sealed class FeatureClaimService
     private readonly OvermindDbContext _db;
     private readonly PlanningMaterializationDispatcher _materialization;
     private readonly NotificationsService? _notifications;
+    private readonly IHolderProcessProbe? _holderProbe;
 
     public FeatureClaimService(
         OvermindDbContext db,
         PlanningMaterializationDispatcher materialization,
-        NotificationsService? notifications = null)
+        NotificationsService? notifications = null,
+        IHolderProcessProbe? holderProbe = null)
     {
         _db = db;
         _materialization = materialization;
         _notifications = notifications;
+        _holderProbe = holderProbe;
     }
 
     // sessionId null = the web human door: no session restrictions, the claim is bound to a fresh
@@ -42,6 +45,7 @@ public sealed class FeatureClaimService
         if (feature.ClaimSessionId is { } holderId)
         {
             var holder = await _db.AgentSessions.FirstOrDefaultAsync(s => s.Id == holderId, ct);
+            await ProbeHolderAsync(holder, now, ct);
             var liveness = holder?.Liveness(now, project.ClaimStaleThresholdMinutes)
                            ?? AgentSessionLiveness.Ended;
 
@@ -210,6 +214,29 @@ public sealed class FeatureClaimService
             .ToDictionaryAsync(s => s.Id, ct);
         var now = DateTime.UtcNow;
 
+        // Dead holders project stale at once in every read (owner ruling 2026-11-29): the probe
+        // runs over the projection's own row set before liveness is computed, so lane/queue
+        // claims show the truth the moment the process is gone — no heartbeat wait.
+        if (_holderProbe is not null)
+        {
+            var stamped = false;
+            foreach (var session in sessions.Values)
+            {
+                if (session.HolderDeadAt is null &&
+                    AgentSession.TryParseFingerprint(session.ProcessFingerprint, out var pid, out var startUnixSeconds) &&
+                    _holderProbe.IsAlive(pid, startUnixSeconds) == false)
+                {
+                    session.MarkHolderDead(now);
+                    stamped = true;
+                }
+            }
+
+            if (stamped)
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+        }
+
         // Released means orphan only: no holder row survived for the claim — take-over is
         // legitimate. A dead holder projects Ended, it is never collapsed into Released.
         return claimed.ToDictionary(
@@ -319,6 +346,7 @@ public sealed class FeatureClaimService
         var project = await RequireProjectAsync(feature.ProjectId, ct);
         var holder = await _db.AgentSessions.FirstOrDefaultAsync(s => s.Id == holderId, ct);
         var now = DateTime.UtcNow;
+        await ProbeHolderAsync(holder, now, ct);
         // The pre-touch override belongs to the CALLER's row only; a foreign holder's liveness
         // must read its own stored LastSeenAt, never the caller's freshened timestamp.
         var liveness = holder is null
@@ -376,10 +404,32 @@ public sealed class FeatureClaimService
         PlanningFeature feature, Project project, Guid holderId, CancellationToken ct)
     {
         var holder = await _db.AgentSessions.FirstOrDefaultAsync(s => s.Id == holderId, ct);
+        await ProbeHolderAsync(holder, DateTime.UtcNow, ct);
         var liveness = holder?.Liveness(DateTime.UtcNow, project.ClaimStaleThresholdMinutes)
                        ?? AgentSessionLiveness.Ended;
         return PlanningException.FeatureClaimHeld(
-            feature.Slug, feature.ClaimedByAlias!, feature.ClaimedByVendor!, liveness);
+            feature.Slug, feature.ClaimedByAlias ?? "unknown", feature.ClaimedByVendor ?? "unknown", liveness);
+    }
+
+    // Fail-open per spec: a row is marked dead only on a positive proof; probe errors, legacy
+    // rows without a fingerprint, and already-stamped rows all stay as they were.
+    private async Task ProbeHolderAsync(AgentSession? holder, DateTime now, CancellationToken ct)
+    {
+        if (_holderProbe is null || holder is null || holder.HolderDeadAt is not null)
+        {
+            return;
+        }
+
+        if (!AgentSession.TryParseFingerprint(holder.ProcessFingerprint, out var pid, out var startUnixSeconds))
+        {
+            return;
+        }
+
+        if (_holderProbe.IsAlive(pid, startUnixSeconds) == false)
+        {
+            holder.MarkHolderDead(now);
+            await _db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task NotifyTakeoverAsync(

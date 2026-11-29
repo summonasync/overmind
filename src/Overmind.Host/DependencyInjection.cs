@@ -279,6 +279,8 @@ public static class DependencyInjection
         services.AddScoped<PlanningMaterializationLagReader>();
         services.AddScoped<PlanningFeatureService>();
         services.AddScoped<PlanningStatusBackfill>();
+        services.AddSingleton<IHolderProcessProbe, SystemHolderProcessProbe>();
+        services.AddScoped<HolderLivenessService>();
         services.AddScoped<FeatureClaimService>();
         services.AddScoped<RescueCandidateService>();
         services.AddScoped<LaneService>();

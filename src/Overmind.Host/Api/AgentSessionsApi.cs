@@ -22,7 +22,8 @@ public static class AgentSessionsApi
     }
 
     private static async Task<IResult> Register(
-        RegisterAgentSessionRequest request, OvermindDbContext db, CancellationToken ct)
+        RegisterAgentSessionRequest request, OvermindDbContext db,
+        HolderLivenessService liveness, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Alias) || string.IsNullOrWhiteSpace(request.Vendor))
         {
@@ -30,10 +31,21 @@ public static class AgentSessionsApi
         }
 
         var alias = request.Alias.Trim();
+        string? fingerprint;
+        try
+        {
+            fingerprint = AgentSession.NormalizeFingerprint(request.ProcessFingerprint);
+        }
+        catch (ArgumentException ex)
+        {
+            return HttpErrors.BadRequest(ex.Message);
+        }
+
         // Registration liveness door (issue f0e4c26f): two adapters with an explicit OVERMIND_ALIAS
         // must not both read alive — the second registration names the holder instead of silently
         // coexisting. Stale or ended holders free the alias, the placeholder path never hits this.
         var aliveSince = await AliveSinceAsync(db, ct);
+        await liveness.StampDeadHoldersAsync(DateTime.UtcNow, aliveSince, ct);
         if (!alias.Equals(AgentSession.PlaceholderAlias, StringComparison.Ordinal) &&
             await FindAliveAliasHolderAsync(db, Guid.Empty, alias, aliveSince, ct) is { } aliveHolder)
         {
@@ -45,37 +57,50 @@ public static class AgentSessionsApi
             await db.AgentSessions.FirstOrDefaultAsync(s => s.Id == priorId, ct) is { } prior &&
             !prior.Alias.Equals(AgentSession.PlaceholderAlias, StringComparison.Ordinal))
         {
-            // Reconnect re-attach: the workspace stamp names the row this adapter registered last
-            // run, so resuming keeps its alias+vendor and its session id — the id claim locks match
-            // on. The rival check rides the same conditional write as the identity door's alias
-            // claim, so a concurrent identity_set loses cleanly and the loser falls through to a
-            // fresh registration. Only the placeholder path resumes; an explicit alias is the
-            // operator's choice and always mints fresh.
+            // Reconnect re-attach, fingerprint-gated (issue 02f6678c): the workspace stamp alone
+            // only proves "same repo", which collapsed parallel runtimes into one row. A stamped
+            // row resumes for its own runtime (fingerprint match) or, on pre-fingerprint rows,
+            // for the first fingerprinted caller which adopts it (bootstrap carve-out). A foreign
+            // fingerprint never re-attaches: the caller mints its own row, and the dead holder's
+            // claims stay take-over fuel (owner ruling 2026-11-29). Fingerprint-less callers keep
+            // today's trust rule verbatim; the rival check rides the same conditional write as the
+            // identity door, so a concurrent identity_set loses cleanly. Only the placeholder path
+            // resumes; an explicit alias is the operator's choice and always mints fresh.
             var now = DateTime.UtcNow;
-            var resumed = await db.AgentSessions
-                .Where(s => s.Id == priorId &&
-                            s.Alias == prior.Alias &&
-                            !db.AgentSessions.Any(h =>
-                                h.Id != priorId &&
-                                h.Alias == prior.Alias &&
-                                h.EndedAt == null &&
-                                h.LastSeenAt >= aliveSince))
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(s => s.StartedAt, now)
-                    .SetProperty(s => s.LastSeenAt, now)
-                    .SetProperty(s => s.EndedAt, (DateTime?)null), ct);
+            var legacyRow = prior.ProcessFingerprint is null;
+            var resumes = fingerprint is null || legacyRow || prior.MatchesFingerprint(fingerprint);
 
-            if (resumed == 1)
+            if (resumes)
             {
-                await db.Entry(prior).ReloadAsync(ct);
-                return Results.Created($"/api/agent/sessions/{prior.Id}", ToResponse(prior));
+                var update = await db.AgentSessions
+                    .Where(s => s.Id == priorId &&
+                                s.Alias == prior.Alias &&
+                                !db.AgentSessions.Any(h =>
+                                    h.Id != priorId &&
+                                    h.Alias == prior.Alias &&
+                                    h.EndedAt == null &&
+                                    h.HolderDeadAt == null &&
+                                    h.LastSeenAt >= aliveSince))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(s => s.StartedAt, now)
+                        .SetProperty(s => s.LastSeenAt, now)
+                        .SetProperty(s => s.EndedAt, (DateTime?)null)
+                        .SetProperty(s => s.ProcessFingerprint, fingerprint ?? prior.ProcessFingerprint)
+                        .SetProperty(s => s.HolderDeadAt, fingerprint is null ? prior.HolderDeadAt : (DateTime?)null), ct);
+
+                if (update == 1)
+                {
+                    await db.Entry(prior).ReloadAsync(ct);
+                    return Results.Created($"/api/agent/sessions/{prior.Id}", ToResponse(prior));
+                }
             }
         }
 
         AgentSession session;
         try
         {
-            session = AgentSession.Create(request.Alias, request.Vendor, request.Role ?? AgentSession.DefaultRole);
+            session = AgentSession.Create(
+                request.Alias, request.Vendor, request.Role ?? AgentSession.DefaultRole, fingerprint);
         }
         catch (ArgumentException ex)
         {
@@ -113,7 +138,7 @@ public static class AgentSessionsApi
 
     private static async Task<IResult> SetIdentity(
         Guid id, SetAgentSessionIdentityRequest request, OvermindDbContext db,
-        FeatureClaimService claims, CancellationToken ct)
+        FeatureClaimService claims, HolderLivenessService liveness, CancellationToken ct)
     {
         var session = await db.AgentSessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (session is null)
@@ -124,6 +149,9 @@ public static class AgentSessionsApi
         var alias = request.Alias?.Trim();
         var vendor = request.Vendor?.Trim();
         var aliveSince = await AliveSinceAsync(db, ct);
+        // Stamp proven-dead holders before the alias doors: a dead runtime frees its alias at
+        // once (owner ruling 2026-11-29), the heartbeat window is for live-but-silent only.
+        await liveness.StampDeadHoldersAsync(DateTime.UtcNow, aliveSince, ct);
 
         var holder = await FindAliveAliasHolderAsync(db, id, alias, aliveSince, ct);
         if (holder is not null)
@@ -208,6 +236,7 @@ public static class AgentSessionsApi
             .Where(s => s.Id != sessionId &&
                         s.Alias == alias &&
                         s.EndedAt == null &&
+                        s.HolderDeadAt == null &&
                         s.LastSeenAt >= aliveSince)
             .FirstOrDefaultAsync(ct);
     }
@@ -219,7 +248,8 @@ public static class AgentSessionsApi
         var claimed = await db.AgentSessions
             .Where(s => s.Id == sessionId &&
                         !db.AgentSessions.Any(h =>
-                            h.Id != sessionId && h.Alias == alias && h.EndedAt == null && h.LastSeenAt >= aliveSince))
+                            h.Id != sessionId && h.Alias == alias && h.EndedAt == null &&
+                            h.HolderDeadAt == null && h.LastSeenAt >= aliveSince))
             .ExecuteUpdateAsync(update => update
                 .SetProperty(s => s.Alias, alias)
                 .SetProperty(s => s.Vendor, vendor), ct);
@@ -275,11 +305,12 @@ public static class AgentSessionsApi
             return HttpErrors.NotFound($"Session '{id}' was not found.");
         }
 
-        session.Touch();
+        session.Beat();
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
 
     private static AgentSessionResponse ToResponse(AgentSession session) =>
-        new(session.Id, session.Alias, session.Vendor, session.StartedAt, session.LastSeenAt, session.EndedAt);
+        new(session.Id, session.Alias, session.Vendor, session.StartedAt, session.LastSeenAt,
+            session.EndedAt, session.HolderDeadAt is not null);
 }
