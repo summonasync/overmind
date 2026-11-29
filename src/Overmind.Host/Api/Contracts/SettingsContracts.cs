@@ -107,3 +107,18 @@ public sealed record UsagePricingEntry(
 public sealed record UpdateUsagePricingRequest(IReadOnlyDictionary<string, UsagePricingEntry> Pricing);
 
 public sealed record UsagePricingResponse(IReadOnlyDictionary<string, UsagePricingEntry> Pricing);
+
+public sealed record EstimateSizeBandEntry(
+    double Min,
+    double? Typical,
+    double Max);
+
+// A PUT replaces the whole table: sizes must cover the full vocabulary, buckets are the optional
+// augur cell overlay. The response echoes what the resolver will actually load on the next read.
+public sealed record UpdateEstimateSizesRequest(
+    IReadOnlyDictionary<string, EstimateSizeBandEntry> Sizes,
+    IReadOnlyDictionary<string, Dictionary<string, double>>? Buckets = null);
+
+public sealed record EstimateSizesResponse(
+    IReadOnlyDictionary<string, EstimateSizeBandEntry> Sizes,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Buckets);

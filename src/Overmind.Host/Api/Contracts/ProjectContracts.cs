@@ -27,6 +27,7 @@ public sealed record ProjectResponse(
     bool HumanDigestEnabled,
     int OpenFeatureCount,
     DateTime CreatedAt,
+    string EstimateDisplay = Project.DefaultEstimateDisplay,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     ProjectRelocation? Relocation = null);
 

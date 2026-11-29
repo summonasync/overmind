@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Overmind.Core;
+using Overmind.Core.Planning;
 using Overmind.Host.Api.Contracts;
 using Overmind.Infrastructure.Configuration;
 using Overmind.Infrastructure.Telegram;
@@ -18,6 +19,8 @@ public static class SettingsApi
         group.MapPost("/settings/test", TestSettings);
         group.MapGet("/settings/usage-pricing", GetUsagePricing);
         group.MapPut("/settings/usage-pricing", UpdateUsagePricing);
+        group.MapGet("/settings/estimate-sizes", GetEstimateSizes);
+        group.MapPut("/settings/estimate-sizes", UpdateEstimateSizes);
         return group;
     }
 
@@ -503,6 +506,68 @@ public static class SettingsApi
         pair => pair.Key,
         pair => new UsagePricingEntry(
             pair.Value.Input, pair.Value.Output, pair.Value.CacheRead, pair.Value.CacheWrite));
+
+    private static async Task<IResult> GetEstimateSizes(
+        EstimateSizeCatalog catalog, CancellationToken ct)
+    {
+        var table = await catalog.LoadAsync(ct);
+        return Results.Ok(ToEstimateSizesResponse(table));
+    }
+
+    private static async Task<IResult> UpdateEstimateSizes(
+        UpdateEstimateSizesRequest request,
+        EstimateSizeCatalog catalog,
+        CancellationToken ct)
+    {
+        var sizes = new Dictionary<string, EstimateSizeBand>(StringComparer.Ordinal);
+        foreach (var (size, band) in request.Sizes)
+        {
+            if (EstimateSizeTable.SizeKey(size) is not { } key || band is null)
+            {
+                return InvalidSetting(nameof(request.Sizes), $"'{size}' carries no size band.");
+            }
+
+            sizes[key] = new EstimateSizeBand(band.Min, band.Typical, band.Max);
+        }
+
+        var cells = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+        if (request.Buckets is not null)
+        {
+            foreach (var (bucket, row) in request.Buckets)
+            {
+                if (EstimateSizeTable.BucketKey(bucket) is not { } key || row is null)
+                {
+                    return InvalidSetting(nameof(request.Buckets), $"'{bucket}' carries no cells.");
+                }
+
+                cells[key] = row;
+            }
+        }
+
+        try
+        {
+            await catalog.SaveAsync(new EstimateSizeTable(sizes, cells), ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // The catalog owns the numeric rules; every bucket-scoped message quotes the word
+            // 'bucket', so the field attribution never needs a second copy of those rules.
+            return InvalidSetting(
+                ex.Message.Contains("bucket", StringComparison.OrdinalIgnoreCase)
+                    ? nameof(request.Buckets)
+                    : nameof(request.Sizes),
+                ex.Message);
+        }
+
+        return Results.Ok(ToEstimateSizesResponse(await catalog.LoadAsync(ct)));
+    }
+
+    private static EstimateSizesResponse ToEstimateSizesResponse(EstimateSizeTable table) =>
+        new(
+            table.Sizes.ToDictionary(
+                pair => pair.Key,
+                pair => new EstimateSizeBandEntry(pair.Value.Min, pair.Value.Typical, pair.Value.Max)),
+            table.BucketCells);
 
     private static async Task<SettingsResponse> ReadSettingsAsync(
         AppSettingsService settings, CancellationToken ct)

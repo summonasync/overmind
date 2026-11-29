@@ -28,7 +28,8 @@ public sealed class PlanningArtifactService
         Guid featureId, PlanningArtifactKind kind, string body, int? order,
         PlanningReviewLevel? review, string? logNote, CancellationToken ct = default,
         string? brief = null, PlanningLogSource? source = null,
-        IReadOnlyList<int>? blockedBy = null, bool dryRun = false, bool? independent = null)
+        IReadOnlyList<int>? blockedBy = null, bool dryRun = false, bool? independent = null,
+        EstimateWrite? estimate = null)
     {
         body = PlanningSectionCanonicalizer.Canonicalize(body);
         PointerMarkerGrammar.EnsureValid(body);
@@ -50,6 +51,11 @@ public sealed class PlanningArtifactService
         if (independent is not null && kind != PlanningArtifactKind.Task)
         {
             throw PlanningException.IndependentNotAllowedForKind(kind);
+        }
+
+        if (estimate is not null && kind != PlanningArtifactKind.Task)
+        {
+            throw PlanningException.EstimateNotAllowedForKind(kind);
         }
 
         var feature = await _db.PlanningFeatures.FirstOrDefaultAsync(f => f.Id == featureId, ct);
@@ -116,6 +122,12 @@ public sealed class PlanningArtifactService
                 existing.SetIndependent(independent.Value);
                 mutated = true;
             }
+
+            if (estimate is not null && EstimateWrites.Apply(
+                    existing, feature, estimate, source ?? PlanningLogSource.Ui))
+            {
+                mutated = true;
+            }
         }
         else
         {
@@ -124,6 +136,11 @@ public sealed class PlanningArtifactService
             if (independent == true)
             {
                 created.SetIndependent(true);
+            }
+
+            if (estimate is not null)
+            {
+                EstimateWrites.Apply(created, feature, estimate, source ?? PlanningLogSource.Ui);
             }
 
             if (!dryRun)
@@ -231,7 +248,7 @@ public sealed class PlanningArtifactService
             {
                 PointerMarkerGrammar.EnsureValid(task.Body);
 
-                var (artifact, isNew, changed) = StageTask(featureId, task, siblings, source, dryRun);
+                var (artifact, isNew, changed) = StageTask(feature, task, siblings, source, dryRun);
                 staged.Add(artifact);
                 mutated |= changed;
                 if (isNew)
@@ -299,7 +316,7 @@ public sealed class PlanningArtifactService
     }
 
     private (PlanningArtifact Artifact, bool IsNew, bool Mutated) StageTask(
-        Guid featureId, PlanningTaskUpsert task, List<PlanningArtifact> siblings,
+        PlanningFeature feature, PlanningTaskUpsert task, List<PlanningArtifact> siblings,
         PlanningLogSource? source, bool dryRun)
     {
         var resolvedOrder = task.Order ?? (siblings.Count == 0 ? 0 : siblings.Max(a => a.Order) + 1);
@@ -333,15 +350,26 @@ public sealed class PlanningArtifactService
                 changed = true;
             }
 
+            if (task.Estimate is not null && EstimateWrites.Apply(
+                    existing, feature, task.Estimate, source ?? PlanningLogSource.Agent))
+            {
+                changed = true;
+            }
+
             return (existing, false, changed);
         }
 
         var artifact = PlanningArtifact.Create(
-            featureId, PlanningArtifactKind.Task, task.Body, resolvedOrder,
+            feature.Id, PlanningArtifactKind.Task, task.Body, resolvedOrder,
             task.Review ?? PlanningReviewLevel.Light, task.Brief);
         if (task.Independent == true)
         {
             artifact.SetIndependent(true);
+        }
+
+        if (task.Estimate is not null)
+        {
+            EstimateWrites.Apply(artifact, feature, task.Estimate, source ?? PlanningLogSource.Agent);
         }
 
         if (!dryRun)

@@ -3,9 +3,11 @@ using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Overmind.Core;
+using Overmind.Core.Planning;
 using Overmind.Host.Api.Contracts;
 using Overmind.Host.Api.Mapping;
 using Overmind.Infrastructure.Agent;
+using Overmind.Infrastructure.Configuration;
 using Overmind.Infrastructure.Notifications;
 using Overmind.Infrastructure.Persistence;
 using Overmind.Infrastructure.Planning;
@@ -22,9 +24,11 @@ public static class AgentPlanningApi
         PlanningFeatureService featureService,
         PlanningArtifactService artifactService,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         CancellationToken ct) =>
         PlanningArtifactsApi.CreateArtifactForDoor(
-            projectId, slug, request, validator, featureService, artifactService, db,
+            projectId, slug, request, validator, featureService, artifactService, db, sizes, http,
             PlanningLogSource.Agent, ct);
 
     internal static Task<IResult> AppendLog(
@@ -183,6 +187,7 @@ public static class AgentPlanningApi
         TaskDependencyService taskDependencies,
         DirectiveService directives,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
         CancellationToken ct)
     {
         if (!PlanningFeaturesApi.TryParseEnum(request.Priority, out FeaturePriority parsed))
@@ -193,7 +198,8 @@ public static class AgentPlanningApi
 
         try
         {
-            await service.UpdateAsync(projectId, slug, null, null, null, parsed, lane: null, codeSurfaces: null, ct);
+            await service.UpdateAsync(
+                projectId, slug, null, null, null, parsed, lane: null, codeSurfaces: null, ct: ct);
         }
         catch (PlanningException ex)
         {
@@ -204,6 +210,7 @@ public static class AgentPlanningApi
         return Results.Ok(PlanningMapper.ToFeatureResponse(
             feature!,
             await dependencies.ListDependenciesAsync(projectId, slug, ct),
+            await sizes.LoadAsync(ct),
             await PlanningFeaturesApi.BlockedStatesAsync(taskDependencies, feature!, ct),
             (await claims.ClaimLivenessAsync(projectId, [feature!], ct)).GetValueOrDefault(feature!.Id),
             openDirectives: await directives.ListOpenAsync(feature!.Id, ct)));
@@ -545,6 +552,9 @@ public static class AgentPlanningApi
         UpdatePlanningFeatureByAgentRequest request,
         IValidator<UpdatePlanningFeatureByAgentRequest> validator,
         PlanningFeatureService service,
+        OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         CancellationToken ct)
     {
         var validation = await validator.ValidateAsync(request, ct);
@@ -562,14 +572,27 @@ public static class AgentPlanningApi
 
         try
         {
+            var estimate = await PlanningEstimateDoor.FromWireAsync(
+                request.SetEstimate, request.EstimateHours, request.EstimateSize,
+                request.EstimateBucket, request.EstimatedBy, http, db, ct);
+
             var feature = await service.UpdateAsync(
                 projectId, slug, request.Title, request.Body,
-                priority, updateLogNote!, PlanningLogSource.Agent, request.Lane, request.CodeSurfaces, ct);
+                priority, updateLogNote!, PlanningLogSource.Agent, request.Lane, request.CodeSurfaces,
+                estimate, ct);
 
+            var table = await sizes.LoadAsync(ct);
+            var estimateEcho = PlanningEstimateDoor.EstimateColumns(feature, table);
             return Results.Ok(new PlanningFeatureAgentUpdateResponse(
                 feature.Slug, feature.Status, feature.Version, feature.UpdatedAt, feature.Body.Length)
             {
-                Warnings = SoftCapSoften.Merge(soft)
+                Warnings = SoftCapSoften.Merge(soft),
+                EstimateHours = estimateEcho.Hours,
+                EstimateSize = estimateEcho.Size,
+                EstimateBucket = estimateEcho.Bucket,
+                EstimatedAt = estimateEcho.At,
+                EstimatedBy = estimateEcho.By,
+                EstimateBand = estimateEcho.Band
             });
         }
         catch (PlanningException ex)
@@ -632,6 +655,7 @@ public static class AgentPlanningApi
         IValidator<PlanningBatchRequest> validator,
         PlanningBatchService batchService,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
         BrowserOrigin origin,
         HttpContext context,
         CancellationToken ct)
@@ -646,9 +670,10 @@ public static class AgentPlanningApi
         {
             var feature = await PlanningArtifactsApi.ResolveFeatureOrThrow(db, projectId, slug, ct);
             var soft = new List<object>();
-            var ops = await MapBatchOpsAsync(feature, request.Ops, db, soft, ct);
+            var ops = await MapBatchOpsAsync(feature, request.Ops, db, context.Request, soft, ct);
             var result = await batchService.ApplyAsync(projectId, slug, ops, ct);
-            return Results.Ok(ToBatchResponse(result, request.Ops, origin, context, soft));
+            var table = await sizes.LoadAsync(ct);
+            return Results.Ok(ToBatchResponse(result, request.Ops, table, origin, context, soft));
         }
         catch (PlanningException ex)
         {
@@ -660,20 +685,22 @@ public static class AgentPlanningApi
         PlanningFeature feature,
         PlanningBatchOpRequest[] wireOps,
         OvermindDbContext db,
+        HttpRequest http,
         List<object> soft,
         CancellationToken ct)
     {
         var ops = new List<PlanningBatchOp>(wireOps.Length);
         for (var i = 0; i < wireOps.Length; i++)
         {
-            ops.Add(await MapBatchOpAsync(feature, i, wireOps[i], db, soft, ct));
+            ops.Add(await MapBatchOpAsync(feature, i, wireOps[i], db, http, soft, ct));
         }
 
         return ops;
     }
 
     private static async Task<PlanningBatchOp> MapBatchOpAsync(
-        PlanningFeature feature, int index, PlanningBatchOpRequest wire, OvermindDbContext db, List<object> soft, CancellationToken ct)
+        PlanningFeature feature, int index, PlanningBatchOpRequest wire, OvermindDbContext db,
+        HttpRequest http, List<object> soft, CancellationToken ct)
     {
         if (!TryParseOpName(wire.Op, out var name))
         {
@@ -688,13 +715,16 @@ public static class AgentPlanningApi
                 ArtifactId: await AddressBatchArtifactAsync(feature, wire, index, db, ct),
                 Note: SoftCapSoften.Cap(wire.Note, SoftCapLimits.LogLine, soft)),
             PlanningBatchOpName.SetStatus => await MapSetStatusOpAsync(feature, index, wire, db, soft, ct),
-            PlanningBatchOpName.UpsertTasks => new PlanningBatchOp(name, Tasks: MapBatchTasks(wire.Tasks, index, soft)),
+            PlanningBatchOpName.UpsertTasks => new PlanningBatchOp(name,
+                Tasks: await MapBatchTasksAsync(wire.Tasks, index, db, http, soft, ct)),
             PlanningBatchOpName.Notify => MapNotifyOp(index, SoftCapSoften.Cap(wire.Text, AgentNotification.MaxTextLength, soft), wire),
             _ => throw PlanningException.BatchOp(index, BatchOpUnknown(wire.Op)),
         };
     }
 
-    private static PlanningTaskUpsert[]? MapBatchTasks(PlanningTaskUpsertRequest[]? tasks, int index, List<object> soft)
+    private static async Task<PlanningTaskUpsert[]?> MapBatchTasksAsync(
+        PlanningTaskUpsertRequest[]? tasks, int index, OvermindDbContext db, HttpRequest http,
+        List<object> soft, CancellationToken ct)
     {
         if (tasks is null)
         {
@@ -715,6 +745,10 @@ public static class AgentPlanningApi
                 throw PlanningException.BatchOp(index, PlanningException.InvalidBrief());
             }
 
+            var estimate = await PlanningEstimateDoor.FromWireAsync(
+                task.SetEstimate, task.EstimateHours, task.EstimateSize,
+                task.EstimateBucket, task.EstimatedBy, http, db, ct);
+
             mapped[i] = new PlanningTaskUpsert(
                 task.Body,
                 task.Order,
@@ -722,7 +756,8 @@ public static class AgentPlanningApi
                 SoftCapSoften.Cap(task.LogNote, SoftCapLimits.LogLine, soft),
                 SoftCapSoften.Cap(task.Brief, PlanningArtifact.BriefMaxLength, soft),
                 task.BlockedBy,
-                task.Independent);
+                task.Independent,
+                estimate);
         }
 
         return mapped;
@@ -912,14 +947,16 @@ public static class AgentPlanningApi
     }
 
     private static PlanningBatchResponse ToBatchResponse(
-        PlanningBatchResult result, PlanningBatchOpRequest[] wireOps, BrowserOrigin origin, HttpContext context, List<object> soft) =>
+        PlanningBatchResult result, PlanningBatchOpRequest[] wireOps, EstimateSizeTable table,
+        BrowserOrigin origin, HttpContext context, List<object> soft) =>
         new(
             result.FeatureSlug,
-            [.. result.Results.Select((op, i) => ToBatchOpResult(op, i, wireOps[i], origin, context))],
+            [.. result.Results.Select((op, i) => ToBatchOpResult(op, i, wireOps[i], table, origin, context))],
             SoftCapSoften.Merge(soft, result.Warnings));
 
     private static PlanningBatchOpResultResponse ToBatchOpResult(
-        PlanningBatchOpResult op, int index, PlanningBatchOpRequest wire, BrowserOrigin origin, HttpContext context)
+        PlanningBatchOpResult op, int index, PlanningBatchOpRequest wire, EstimateSizeTable table,
+        BrowserOrigin origin, HttpContext context)
     {
         object? payload = op.Payload switch
         {
@@ -928,7 +965,7 @@ public static class AgentPlanningApi
             PlanningArtifactStatusResult status => new SetPlanningArtifactStatusResponse(
                 status.ArtifactId, status.Status, status.Version, status.LastLogLine,
                 status.Warnings, status.FeatureStatusChanged),
-            PlanningTaskBatchResult tasks => TasksEcho(tasks),
+            PlanningTaskBatchResult tasks => TasksEcho(tasks, table),
             AgentNotification notification => NotificationMapper.ToAgentResponse(
                 notification,
                 NotificationLinks.Dashboard(
@@ -963,12 +1000,12 @@ public static class AgentPlanningApi
             artifact.ValidationProofVoidCause);
     }
 
-    private static CreatePlanningTasksResponse TasksEcho(PlanningTaskBatchResult result) =>
+    private static CreatePlanningTasksResponse TasksEcho(PlanningTaskBatchResult result, EstimateSizeTable table) =>
         new(
             result.Created,
             result.Updated,
             [.. result.Artifacts.Zip(result.BlockedOrders)
-                .Select(pair => PlanningMapper.ToArtifactResponse(pair.First) with { BlockedBy = [.. pair.Second] })],
+                .Select(pair => PlanningMapper.ToArtifactResponse(pair.First, table) with { BlockedBy = [.. pair.Second] })],
             null);
 
     private static bool TryParseOpName(string? op, out PlanningBatchOpName name)
@@ -1018,6 +1055,7 @@ public static class AgentPlanningApi
         Guid projectId,
         string slug,
         PlanningCurrentService current,
+        EstimateSizeCatalog sizes,
         CancellationToken ct)
     {
         PlanningCurrentResult result;
@@ -1039,7 +1077,8 @@ public static class AgentPlanningApi
                 PlanningMapper.ToOpenDirectives(result.Feature.OpenDirectives)),
             result.Actionable is null
                 ? null
-                : PlanningMapper.ToArtifactResponse(result.Actionable, result.BlockedStates),
+                : PlanningMapper.ToArtifactResponse(
+                    result.Actionable, await sizes.LoadAsync(ct), result.BlockedStates),
             result.Reason,
             result.Warnings));
     }

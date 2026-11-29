@@ -13,6 +13,9 @@ public sealed partial class Project
     public const int NumberPrefixMaxLength = 16;
     public const string DefaultRescuePolicy =
         "everything unpushed may be pushed, everything unmerged I allow merging";
+    public const string DefaultEstimateDisplay = "both";
+
+    public static readonly IReadOnlyList<string> EstimateDisplayModes = ["none", "hours", "tshirt", "both"];
 
     [GeneratedRegex("^[A-Z][A-Z0-9_]{1,15}$")]
     public static partial Regex NumberPrefixRegex { get; }
@@ -46,6 +49,7 @@ public sealed partial class Project
     public bool IsFavorite { get; private set; }
     public bool AutoActOnReplies { get; private set; }
     public bool HumanDigestEnabled { get; private set; }
+    public string EstimateDisplay { get; private set; } = DefaultEstimateDisplay;
     public DelegateApprovalsOverride DelegateApprovals { get; private set; }
     public List<PlanningLane> Lanes { get; private set; } = [];
 
@@ -128,6 +132,22 @@ public sealed partial class Project
     public void SetAutoActOnReplies(bool enabled) => AutoActOnReplies = enabled;
 
     public void SetHumanDigest(bool enabled) => HumanDigestEnabled = enabled;
+
+    // One of none/hours/tshirt/both: how the board renders the estimate columns. The entity
+    // guards the vocabulary because the door validator and any later writer must agree on it.
+    public void SetEstimateDisplay(string mode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(mode);
+        var trimmed = mode.Trim().ToLowerInvariant();
+        if (!EstimateDisplayModes.Contains(trimmed))
+        {
+            throw new ArgumentException(
+                $"Estimate display '{mode}' is not a mode; the board knows {string.Join(", ", EstimateDisplayModes)}.",
+                nameof(mode));
+        }
+
+        EstimateDisplay = trimmed;
+    }
 
     public void SetDelegateApprovals(DelegateApprovalsOverride mode) => DelegateApprovals = mode;
 

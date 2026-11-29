@@ -1,6 +1,7 @@
 using Overmind.Core;
 using Overmind.Host.Api.Contracts;
 using Overmind.Host.Api.Mapping;
+using Overmind.Infrastructure.Configuration;
 using Overmind.Infrastructure.Planning;
 
 namespace Overmind.Host.Api;
@@ -12,6 +13,7 @@ public static class WaveSnapshotApi
         string? tags,
         int? entryLimit,
         WaveSnapshotService snapshots,
+        EstimateSizeCatalog sizes,
         CancellationToken ct)
     {
         if (entryLimit is < 1)
@@ -25,7 +27,8 @@ public static class WaveSnapshotApi
         try
         {
             var snapshot = await snapshots.SnapshotAsync(projectId, ParseTags(tags), entryLimit, ct);
-            return Results.Ok(PlanningMapper.ToWaveSnapshotResponse(snapshot));
+            var table = await sizes.LoadAsync(ct);
+            return Results.Ok(PlanningMapper.ToWaveSnapshotResponse(snapshot, table));
         }
         catch (PlanningException ex)
         {

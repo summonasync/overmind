@@ -49,11 +49,27 @@ public static class ClaimSettingsApi
             request.ClaimStaleThresholdMinutes,
             request.AgentNamingRules,
             request.RescuePolicy);
+        if (!string.IsNullOrWhiteSpace(request.EstimateDisplay))
+        {
+            try
+            {
+                project.SetEstimateDisplay(request.EstimateDisplay);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(request.EstimateDisplay)] = [ex.Message],
+                });
+            }
+        }
+
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(BuildResponse(project));
     }
 
     private static ClaimSettingsResponse BuildResponse(Project project) =>
-        new(project.ClaimStaleThresholdMinutes, project.AgentNamingRules, project.RescuePolicy);
+        new(project.ClaimStaleThresholdMinutes, project.AgentNamingRules, project.RescuePolicy,
+            project.EstimateDisplay);
 }

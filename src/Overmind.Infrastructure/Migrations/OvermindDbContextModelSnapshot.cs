@@ -1040,6 +1040,13 @@ namespace Overmind.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EstimateDisplay")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("both");
+
                     b.Property<bool>("HumanDigestEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")

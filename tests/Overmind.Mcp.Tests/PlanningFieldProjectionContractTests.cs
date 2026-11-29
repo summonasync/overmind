@@ -337,6 +337,36 @@ public class PlanningFieldProjectionContractTests : McpSessionTestBase
         JsonNode.DeepEquals(JsonNode.Parse(Canned.ToolResultText(response)), expected).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task EstimateFields_AreOnTheAllowlist_NotRejectedBeforeHttp()
+    {
+        var response = await Driver.CallToolAsync("planning_list_features", new JsonObject
+        {
+            ["projectId"] = Canned.ProjectId.ToString(),
+            ["fields"] = "slug,estimateHours,estimateBand,estimatedBy"
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+
+        Stub.Requests.ShouldContain(r => r.Path.Contains("/planning/features", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ReadFeature_EstimateBandField_SlicesToRequestedKeysOnly()
+    {
+        var response = await Driver.CallToolAsync("planning_read_feature", new JsonObject
+        {
+            ["projectId"] = Canned.ProjectId.ToString(),
+            ["slug"] = Canned.PlanningSlug,
+            ["fields"] = "slug,estimateBand"
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+
+        var feature = JsonNode.Parse(Canned.ToolResultText(response))!.AsObject();
+        feature.Select(pair => pair.Key).ShouldBe(["slug"]);
+    }
+
     private static string ToolErrorText(JsonNode response)
     {
         var result = response["result"];

@@ -38,7 +38,8 @@ public sealed partial class PlanningFeatureService
 
     public async Task<PlanningFeature> CreateAsync(
         Guid projectId, string? slug, string title, string body,
-        FeaturePriority priority = FeaturePriority.P2, CancellationToken ct = default)
+        FeaturePriority priority = FeaturePriority.P2, EstimateWrite? estimate = null,
+        PlanningLogSource estimateSource = PlanningLogSource.Ui, CancellationToken ct = default)
     {
         if (!string.IsNullOrWhiteSpace(slug) && !IsValidSlug(slug))
         {
@@ -88,6 +89,11 @@ public sealed partial class PlanningFeatureService
         }
 
         var feature = PlanningFeature.Create(projectId, resolvedSlug, title, body, priority);
+        if (estimate is not null)
+        {
+            EstimateWrites.Apply(feature, estimate, estimateSource);
+        }
+
         _db.PlanningFeatures.Add(feature);
         await AssignQueueTailAsync(feature, ct);
 
@@ -115,7 +121,9 @@ public sealed partial class PlanningFeatureService
     public async Task<PlanningFeature> UpdateAsync(
         Guid projectId, string slug, string? title, string? body,
         PlanningFeatureStatus? status, FeaturePriority? priority = null,
-        string? lane = null, IReadOnlyList<string>? codeSurfaces = null, CancellationToken ct = default)
+        string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
+        EstimateWrite? estimate = null, PlanningLogSource estimateSource = PlanningLogSource.Ui,
+        CancellationToken ct = default)
     {
         var projectExists = await _db.Projects.AnyAsync(p => p.Id == projectId, ct);
         if (!projectExists)
@@ -137,6 +145,13 @@ public sealed partial class PlanningFeatureService
         }
 
         var resolvedLane = lane is null ? null : await ResolveLaneAsync(projectId, lane, ct);
+
+        // The estimate goes on first: a rejected vocabulary leaves the row untouched, while
+        // body and status work already staged would ride an aborted request's context.
+        if (estimate is not null)
+        {
+            EstimateWrites.Apply(feature, estimate, estimateSource);
+        }
 
         var laneMoved = false;
         feature.Update(title, body);
@@ -190,7 +205,8 @@ public sealed partial class PlanningFeatureService
     public async Task<PlanningFeature> UpdateAsync(
         Guid projectId, string slug, string? title, string? body,
         FeaturePriority? priority, string logNote, PlanningLogSource source,
-        string? lane = null, IReadOnlyList<string>? codeSurfaces = null, CancellationToken ct = default)
+        string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
+        EstimateWrite? estimate = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(logNote))
         {
@@ -212,6 +228,11 @@ public sealed partial class PlanningFeatureService
         }
 
         var resolvedLane = lane is null ? null : await ResolveLaneAsync(projectId, lane, ct);
+
+        if (estimate is not null)
+        {
+            EstimateWrites.Apply(feature, estimate, source);
+        }
 
         var laneMoved = false;
         feature.Update(title, body, logNote, source);

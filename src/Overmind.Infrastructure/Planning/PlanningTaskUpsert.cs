@@ -9,4 +9,5 @@ public sealed record PlanningTaskUpsert(
     string? LogNote = null,
     string? Brief = null,
     IReadOnlyList<int>? BlockedBy = null,
-    bool? Independent = null);
+    bool? Independent = null,
+    EstimateWrite? Estimate = null);
