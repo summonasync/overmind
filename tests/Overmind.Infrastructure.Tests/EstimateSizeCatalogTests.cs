@@ -261,10 +261,37 @@ public class EstimateSizeCatalogTests : IDisposable
         (await settings.GetAsync(SettingKeys.EstimateSizeHours, CancellationToken.None)).ShouldBeNull();
     }
 
-    public void Dispose() => _temp.Dispose();
-}
+    [Fact]
+    public void SaveAsync_NonFiniteNumbers_RefuseInsteadOfReachingTheJsonWriter()
+    {
+        var catalog = new EstimateSizeCatalog(
+            new AppSettingsService(_temp.CreateContext()));
 
-internal static class EstimateVocabularyCounts
-{
-    internal static int Buckets => global::Overmind.Core.EstimateVocabulary.Buckets.Count;
+        foreach (var poison in new[] { double.NaN, double.PositiveInfinity })
+        {
+            Should.Throw<InvalidOperationException>(() => catalog.SaveAsync(
+                BandTable(min: poison), CancellationToken.None));
+            Should.Throw<InvalidOperationException>(() => catalog.SaveAsync(
+                BandTable(typical: poison), CancellationToken.None));
+            Should.Throw<InvalidOperationException>(() => catalog.SaveAsync(
+                BandTable(cell: poison), CancellationToken.None));
+        }
+    }
+
+    private static EstimateSizeTable BandTable(
+        double min = 4, double? typical = 8, double max = 24, double cell = 8) =>
+        new(
+            new Dictionary<string, EstimateSizeBand>
+            {
+                ["S"] = new(min, typical, max),
+                ["M"] = new(8, 16, 48),
+                ["L"] = new(16, 32, 96),
+                ["XL"] = new(32, 64, 160)
+            },
+            new Dictionary<string, IReadOnlyDictionary<string, double>>
+            {
+                ["crud"] = new Dictionary<string, double> { ["S"] = cell }
+            });
+
+    public void Dispose() => _temp.Dispose();
 }

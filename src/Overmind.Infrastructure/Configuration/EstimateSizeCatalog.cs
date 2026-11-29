@@ -101,6 +101,12 @@ public sealed class EstimateSizeCatalog
 
         foreach (var (size, band) in table.Sizes)
         {
+            if (!double.IsFinite(band.Min) || !double.IsFinite(band.Max))
+            {
+                throw new InvalidOperationException(
+                    $"'{size}' hours must be a real number, got {Number(band.Min)}–{Number(band.Max)}.");
+            }
+
             if (band.Min <= 0 || band.Max <= 0)
             {
                 throw new InvalidOperationException(
@@ -113,7 +119,8 @@ public sealed class EstimateSizeCatalog
                     $"'{size}' has min {Number(band.Min)} above its max {Number(band.Max)}.");
             }
 
-            if (band.Typical is { } typical && (typical < band.Min || typical > band.Max))
+            if (band.Typical is { } typical &&
+                (!double.IsFinite(typical) || typical < band.Min || typical > band.Max))
             {
                 throw new InvalidOperationException(
                     $"'{size}' has typical {Number(typical)} outside its {Number(band.Min)}–{Number(band.Max)} range.");
@@ -136,7 +143,7 @@ public sealed class EstimateSizeCatalog
                         $"bucket '{bucket}' names size '{size}' which the table does not have.");
                 }
 
-                if (hours <= 0)
+                if (!double.IsFinite(hours) || hours <= 0)
                 {
                     throw new InvalidOperationException(
                         $"bucket '{bucket}' cell '{size}' is {Number(hours)}; an augur cell must be greater than 0.");
