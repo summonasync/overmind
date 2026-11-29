@@ -121,9 +121,13 @@ public sealed class FeatureClaimService
 
         if (sessionId is not { } callerId)
         {
-            // Identity and age must be read before Release() nulls the claim fields.
+            // Identity and age must be read before Release() nulls the claim fields, and the state
+            // must come from the same door every other claim read uses — probe first, so a holder
+            // process proven dead prints `state stale` here and not a stale-looking `alive`.
+            var now = DateTime.UtcNow;
             var holder = await _db.AgentSessions.FirstOrDefaultAsync(s => s.Id == holderId, ct);
-            var holderState = holder?.Liveness(DateTime.UtcNow, project.ClaimStaleThresholdMinutes)
+            await ProbeHolderAsync(holder, now, ct);
+            var holderState = holder?.Liveness(now, project.ClaimStaleThresholdMinutes)
                               ?? AgentSessionLiveness.Ended;
             var releaseLine = HumanReleaseLine(
                 feature.ClaimedByAlias ?? "unknown", feature.ClaimedByVendor ?? "unknown",
