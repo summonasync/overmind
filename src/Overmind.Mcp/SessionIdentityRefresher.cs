@@ -45,7 +45,8 @@ public sealed class SessionIdentityRefresher(
                 ? (slot.Alias, slot.Vendor)
                 : (AgentIdentity.ResolveAlias(), AgentIdentity.ResolveVendor());
             var saved = workspaceIdentity.TryRead();
-            var session = await lifecycle.RegisterAsync(alias, vendor, saved?.SessionId, timeout.Token);
+            var session = await lifecycle.RegisterAsync(
+                alias, vendor, saved?.SessionId, AdapterFingerprint.Value, timeout.Token);
             Guid? superseded;
             lock (_swap)
             {

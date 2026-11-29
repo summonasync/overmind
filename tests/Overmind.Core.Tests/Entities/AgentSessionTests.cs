@@ -308,4 +308,150 @@ public class AgentSessionTests
         session.AdvanceReplyCursor(start.AddMinutes(5));
         session.ReplyCursorAt.ShouldBe(start.AddMinutes(5));
     }
+
+    [Fact]
+    public void Create_TrimsFingerprint()
+    {
+        var session = AgentSession.Create("Dan", "qwen", processFingerprint: "  412:1764400000  ");
+
+        session.ProcessFingerprint.ShouldBe("412:1764400000");
+    }
+
+    [Fact]
+    public void Create_FingerprintOverCap_Throws()
+    {
+        Should.Throw<ArgumentException>(() =>
+            AgentSession.Create("Dan", "qwen", processFingerprint: new string('9', 65)));
+    }
+
+    [Fact]
+    public void MatchesFingerprint_NullStored_NeverMatches()
+    {
+        var session = AgentSession.Create("Dan", "qwen");
+
+        session.MatchesFingerprint("412:1764400000").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void MatchesFingerprint_OrdinalAndTrimmed()
+    {
+        var session = AgentSession.Create("Dan", "qwen", processFingerprint: "412:1764400000");
+
+        session.MatchesFingerprint(" 412:1764400000 ").ShouldBeTrue();
+        session.MatchesFingerprint("412:1764400001").ShouldBeFalse();
+        session.MatchesFingerprint("413:1764400000").ShouldBeFalse();
+        session.MatchesFingerprint(null).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AdoptFingerprint_OverwritesAndNormalizes()
+    {
+        var session = AgentSession.Create("Dan", "qwen", processFingerprint: "1:1");
+
+        session.AdoptFingerprint(" 2:2 ");
+
+        session.ProcessFingerprint.ShouldBe("2:2");
+        session.AdoptFingerprint(null);
+        session.ProcessFingerprint.ShouldBeNull();
+    }
+
+    [Fact]
+    public void MarkHolderDead_IsIdempotentStamp()
+    {
+        var session = AgentSession.Create("Dan", "qwen");
+        var first = DateTime.UtcNow.AddMinutes(-2);
+        var later = DateTime.UtcNow;
+
+        session.MarkHolderDead(first);
+        session.MarkHolderDead(later);
+
+        session.HolderDeadAt.ShouldBe(first);
+    }
+
+    [Fact]
+    public void Liveness_DeadHolderIsStaleEvenFreshHeartbeat()
+    {
+        var session = AgentSession.Create("Dan", "qwen");
+        session.MarkHolderDead(DateTime.UtcNow);
+
+        session.Liveness(DateTime.UtcNow, staleThresholdMinutes: 15).ShouldBe(AgentSessionLiveness.Stale);
+    }
+
+    [Fact]
+    public void Liveness_DeadAndEndedIsEnded()
+    {
+        var session = AgentSession.Create("Dan", "qwen");
+        session.MarkHolderDead(DateTime.UtcNow.AddMinutes(-1));
+        session.End();
+
+        session.Liveness(DateTime.UtcNow, staleThresholdMinutes: 15).ShouldBe(AgentSessionLiveness.Ended);
+    }
+
+    [Fact]
+    public void Touch_ClearsDeadStamp_LivenessRestores()
+    {
+        var session = AgentSession.Create("Dan", "qwen");
+        session.MarkHolderDead(DateTime.UtcNow);
+
+        session.Touch();
+
+        session.HolderDeadAt.ShouldBeNull();
+        session.Liveness(DateTime.UtcNow, staleThresholdMinutes: 15).ShouldBe(AgentSessionLiveness.Alive);
+    }
+
+    [Fact]
+    public void Beat_KeepsDeadStamp()
+    {
+        var session = AgentSession.Create("Dan", "qwen");
+        var deadAt = DateTime.UtcNow.AddMinutes(-1);
+        session.MarkHolderDead(deadAt);
+        var before = DateTime.UtcNow;
+
+        session.Beat();
+
+        session.HolderDeadAt.ShouldBe(deadAt);
+        session.LastSeenAt.ShouldBeGreaterThanOrEqualTo(before);
+    }
+
+    [Theory]
+    [InlineData(null, "", 0, false)]
+    [InlineData("", "", 0, false)]
+    [InlineData("agent", "", 0, false)]
+    [InlineData("host:42", "", 0, false)]
+    [InlineData("host:42:", "", 0, false)]
+    [InlineData("host::42", "", 0, false)]
+    [InlineData("::42", "", 0, false)]
+    [InlineData("host:abc:42", "", 0, false)]
+    [InlineData("host:0:42", "", 0, false)]
+    [InlineData("host:-1:42", "", 0, false)]
+    [InlineData("host:42:abc", "", 0, false)]
+    [InlineData("host:42:0", "", 0, false)]
+    [InlineData("host:42::42", "", 0, false)]
+    [InlineData("host:42:1764400000", "host", 42, true)]
+    [InlineData(" host : 42 : 1764400000 ", "host", 42, true)]
+    public void TryParseFingerprint_GuardsGrammar(
+        string? fingerprint, string expectedTag, int expectedPid, bool expected)
+    {
+        var parsed = AgentSession.TryParseFingerprint(
+            fingerprint, out var machineTag, out var pid, out var startUnixSeconds);
+
+        parsed.ShouldBe(expected);
+        machineTag.ShouldBe(expectedTag);
+        pid.ShouldBe(expectedPid);
+        if (expected)
+        {
+            startUnixSeconds.ShouldBe(1764400000);
+        }
+    }
+
+    [Theory]
+    [InlineData(" DESKTOP-Ab12 ", "desktopab12")]
+    [InlineData("a.b.local", "ablocal")]
+    [InlineData("0123456789abcdefgh", "0123456789ab")]
+    [InlineData("  ", "local")]
+    [InlineData("", "local")]
+    public void MachineTag_NormalizesToLetterDigitsPrefix(string name, string expected)
+    {
+        AgentSession.MachineTag(name).ShouldBe(expected);
+    }
 }
