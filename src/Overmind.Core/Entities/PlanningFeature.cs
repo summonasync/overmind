@@ -26,6 +26,11 @@ public sealed class PlanningFeature
     public string? PinnedWorktreePath { get; private set; }
     public string? Lane { get; private set; }
     public string? CodeSurfaces { get; private set; }
+    public double? EstimateHours { get; private set; }
+    public string? EstimateSize { get; private set; }
+    public string? EstimateBucket { get; private set; }
+    public DateTime? EstimatedAt { get; private set; }
+    public string? EstimatedBy { get; private set; }
     public int Version { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -340,6 +345,37 @@ public sealed class PlanningFeature
                 logSource);
         }
 
+        return true;
+    }
+
+    // The estimate is columns plus provenance, never body content: the log line records the
+    // old → new pair so the re-estimate trail survives without a history entity.
+    public bool SetEstimate(
+        double? hours, string? size, string? bucket, string estimatedBy, PlanningLogSource source)
+    {
+        var nextHours = EstimateVocabulary.ValidateHours(hours);
+        var nextSize = EstimateVocabulary.NormalizeSize(size);
+        var nextBucket = EstimateVocabulary.NormalizeBucket(bucket);
+        var author = EstimateVocabulary.NormalizeEstimatedBy(estimatedBy);
+
+        if (nextHours == EstimateHours &&
+            string.Equals(nextSize, EstimateSize, StringComparison.Ordinal) &&
+            string.Equals(nextBucket, EstimateBucket, StringComparison.Ordinal) &&
+            string.Equals(author, EstimatedBy, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var from = EstimateVocabulary.Summarize(EstimateHours, EstimateSize, EstimateBucket);
+        var to = EstimateVocabulary.Summarize(nextHours, nextSize, nextBucket);
+
+        EstimateHours = nextHours;
+        EstimateSize = nextSize;
+        EstimateBucket = nextBucket;
+        EstimatedBy = author;
+        EstimatedAt = EstimateVocabulary.IsEmpty(nextHours, nextSize, nextBucket) ? null : DateTime.UtcNow;
+
+        AppendLog(EstimateChangeNote.For(from, to, author), source);
         return true;
     }
 

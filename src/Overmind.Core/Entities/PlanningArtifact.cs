@@ -48,6 +48,11 @@ public sealed class PlanningArtifact
     public string Body { get; private set; } = string.Empty;
     public string? Brief { get; private set; }
     public bool Independent { get; private set; }
+    public double? EstimateHours { get; private set; }
+    public string? EstimateSize { get; private set; }
+    public string? EstimateBucket { get; private set; }
+    public DateTime? EstimatedAt { get; private set; }
+    public string? EstimatedBy { get; private set; }
     public int Order { get; private set; }
     public DateTime? FrozenAt { get; private set; }
     public int Version { get; private set; }
@@ -493,6 +498,40 @@ public sealed class PlanningArtifact
 
         Independent = independent;
         UpdatedAt = DateTime.UtcNow;
+    }
+
+    // An estimate is scheduling metadata, not gated content: body, version and status stay
+    // untouched, so estimating a task never demotes a validated artifact. The old → new trail
+    // belongs to the feature log, which the caller owns and appends to itself.
+    public bool SetEstimate(double? hours, string? size, string? bucket, string estimatedBy)
+    {
+        if (Kind != PlanningArtifactKind.Task)
+        {
+            throw PlanningException.EstimateNotAllowedForKind(Kind);
+        }
+
+        var nextHours = EstimateVocabulary.ValidateHours(hours);
+        var nextSize = EstimateVocabulary.NormalizeSize(size);
+        var nextBucket = EstimateVocabulary.NormalizeBucket(bucket);
+        var author = EstimateVocabulary.NormalizeEstimatedBy(estimatedBy);
+
+        if (nextHours == EstimateHours &&
+            string.Equals(nextSize, EstimateSize, StringComparison.Ordinal) &&
+            string.Equals(nextBucket, EstimateBucket, StringComparison.Ordinal) &&
+            string.Equals(author, EstimatedBy, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        EstimateHours = nextHours;
+        EstimateSize = nextSize;
+        EstimateBucket = nextBucket;
+        EstimatedBy = author;
+
+        var now = DateTime.UtcNow;
+        EstimatedAt = EstimateVocabulary.IsEmpty(nextHours, nextSize, nextBucket) ? null : now;
+        UpdatedAt = now;
+        return true;
     }
 
     private static string? NormalizeBrief(string? brief)

@@ -259,6 +259,9 @@ public sealed class OvermindDbContext : DbContext
             builder.Property(f => f.PinnedWorktreePath).HasMaxLength(400);
             builder.Property(f => f.Priority).HasDefaultValue(FeaturePriority.P2).HasSentinel(FeaturePriority.P2);
             builder.Property(f => f.QueuePosition).HasDefaultValue(0);
+            builder.Property(f => f.EstimateSize).HasMaxLength(EstimateVocabulary.MaxSizeLength);
+            builder.Property(f => f.EstimateBucket).HasMaxLength(EstimateVocabulary.MaxBucketLength);
+            builder.Property(f => f.EstimatedBy).HasMaxLength(EstimateVocabulary.MaxEstimatedByLength);
         });
 
         // Deleting either endpoint of a dependency link must drop the link row; SQLite accepts
@@ -290,6 +293,10 @@ public sealed class OvermindDbContext : DbContext
             builder.HasIndex(a => new { a.FeatureId, a.Kind, a.Order })
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+
+            builder.Property(a => a.EstimateSize).HasMaxLength(EstimateVocabulary.MaxSizeLength);
+            builder.Property(a => a.EstimateBucket).HasMaxLength(EstimateVocabulary.MaxBucketLength);
+            builder.Property(a => a.EstimatedBy).HasMaxLength(EstimateVocabulary.MaxEstimatedByLength);
         });
 
         modelBuilder.Entity<PlanningArtifactVersion>(builder =>

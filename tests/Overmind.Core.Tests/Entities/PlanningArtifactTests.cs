@@ -2237,6 +2237,106 @@ end
         artifact.DeletedBy.ShouldBe(PlanningArtifact.HumanDeletionMarker);
     }
 
+    [Fact]
+    public void SetEstimate_OnTask_WritesColumnsAndLeavesBodyBytesIdentical()
+    {
+        var artifact = PlanningArtifact.Create(
+            Guid.NewGuid(), PlanningArtifactKind.Task,
+            "<goal>Wire it.</goal>\n<log>\n- 2026-11-01 — seeded\n</log>\n",
+            order: 1, brief: "storage");
+        var body = artifact.Body;
+        var version = artifact.Version;
+        var contentUpdatedAt = artifact.ContentUpdatedAt;
+
+        var changed = artifact.SetEstimate(32, "l", "ui-custom", "Rex (claude)");
+
+        changed.ShouldBeTrue();
+        artifact.EstimateHours.ShouldBe(32);
+        artifact.EstimateSize.ShouldBe("L");
+        artifact.EstimateBucket.ShouldBe("ui-custom");
+        artifact.EstimatedBy.ShouldBe("Rex (claude)");
+        artifact.EstimatedAt.ShouldNotBeNull();
+        artifact.Body.ShouldBe(body);
+        artifact.Version.ShouldBe(version);
+        artifact.ContentUpdatedAt.ShouldBe(contentUpdatedAt);
+        artifact.Versions.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PlanningArtifactKind.Spec)]
+    [InlineData(PlanningArtifactKind.Plan)]
+    [InlineData(PlanningArtifactKind.Result)]
+    public void SetEstimate_OnValidatedArtifact_RefusesAndKeepsItFrozen(PlanningArtifactKind kind)
+    {
+        var artifact = PlanArtifact(kind, PlanningArtifactStatus.Validated);
+        var body = artifact.Body;
+        var version = artifact.Version;
+        var frozenAt = artifact.FrozenAt;
+
+        var ex = Should.Throw<PlanningException>(() => artifact.SetEstimate(8, "S", "crud", "human (ui)"));
+
+        ex.Kind.ShouldBe(PlanningFailureKind.InvalidInput);
+        ex.Code.ShouldBe(PlanningFailureCode.EstimateNotAllowedForKind);
+        ex.Message.ShouldContain("task artifacts");
+        artifact.Status.ShouldBe(PlanningArtifactStatus.Validated);
+        artifact.IsFrozen.ShouldBeTrue();
+        artifact.FrozenAt.ShouldBe(frozenAt);
+        artifact.Body.ShouldBe(body);
+        artifact.Version.ShouldBe(version);
+        artifact.ValidationProofVoided.ShouldBeNull();
+        artifact.StatusChanged.ShouldBeNull();
+        artifact.EstimateHours.ShouldBeNull();
+        artifact.EstimatedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void SetEstimate_RejectedValue_StoresNoColumnsAndNoStamp()
+    {
+        var artifact = PlanningArtifact.Create(Guid.NewGuid(), PlanningArtifactKind.Task, "body", order: 1);
+
+        Should.Throw<PlanningException>(() => artifact.SetEstimate(8, "XXL", "crud", "Rex (claude)"));
+        Should.Throw<PlanningException>(() => artifact.SetEstimate(8, "M", "backend", "Rex (claude)"));
+        Should.Throw<PlanningException>(() => artifact.SetEstimate(100001, "M", "crud", "Rex (claude)"));
+        Should.Throw<PlanningException>(() => artifact.SetEstimate(8, "M", "crud", string.Empty));
+
+        artifact.EstimateHours.ShouldBeNull();
+        artifact.EstimateSize.ShouldBeNull();
+        artifact.EstimateBucket.ShouldBeNull();
+        artifact.EstimatedAt.ShouldBeNull();
+        artifact.EstimatedBy.ShouldBeNull();
+    }
+
+    [Fact]
+    public void SetEstimate_IdenticalResend_IsANoOp()
+    {
+        var artifact = PlanningArtifact.Create(Guid.NewGuid(), PlanningArtifactKind.Task, "body", order: 1);
+        artifact.SetEstimate(16, "M", "domain", "Rex (claude)");
+        var stampedAt = artifact.EstimatedAt;
+        var updatedAt = artifact.UpdatedAt;
+
+        var changed = artifact.SetEstimate(16, " m ", "DOMAIN", "Rex (claude)");
+
+        changed.ShouldBeFalse();
+        artifact.EstimatedAt.ShouldBe(stampedAt);
+        artifact.UpdatedAt.ShouldBe(updatedAt);
+    }
+
+    [Fact]
+    public void SetEstimate_AllSlotsBlank_ClearsColumnsAndStamp()
+    {
+        var artifact = PlanningArtifact.Create(Guid.NewGuid(), PlanningArtifactKind.Task, "body", order: 1);
+        artifact.SetEstimate(40, "M", "migration", "Rex (claude)");
+
+        var changed = artifact.SetEstimate(null, null, null, "human (ui)");
+
+        changed.ShouldBeTrue();
+        artifact.EstimateHours.ShouldBeNull();
+        artifact.EstimateSize.ShouldBeNull();
+        artifact.EstimateBucket.ShouldBeNull();
+        artifact.EstimatedAt.ShouldBeNull();
+        artifact.EstimatedBy.ShouldBe("human (ui)");
+    }
+
     private static PlanningArtifact PlanArtifact(PlanningArtifactKind kind, PlanningArtifactStatus status)
     {
         var artifact = PlanningArtifact.Create(Guid.NewGuid(), kind, "body content");
