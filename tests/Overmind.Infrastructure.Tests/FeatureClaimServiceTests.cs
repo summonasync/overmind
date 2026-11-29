@@ -573,6 +573,8 @@ public sealed class FeatureClaimServiceTests : IDisposable
 
         var line = PlanningLog.Parse(released.Body).Last().Text;
         line.ShouldStartWith("claim released via the human door — was held by Dan (qwen) since ");
+        line.ShouldNotContain("since unknown");
+        line.ShouldMatch(@"since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC");
         line.ShouldEndWith(", state alive");
     }
 

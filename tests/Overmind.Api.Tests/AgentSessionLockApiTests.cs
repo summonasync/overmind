@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Overmind.Host.Api;
 using Shouldly;
@@ -742,12 +743,14 @@ public sealed class AgentSessionLockApiTests : IDisposable
         var lines = LogLines(feature!.Body);
         lines.Count.ShouldBe(1);
         lines[0].ShouldStartWith($"- {DateTime.UtcNow:yyyy-MM-dd} [ui] — claim released via the human door");
-        lines[0].ShouldContain("was held by Dan (qwen) since ");
+        lines[0].ShouldContain("was held by Dan (qwen)");
+        Regex.IsMatch(lines[0], @"since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC").ShouldBeTrue(lines[0]);
+        lines[0].ShouldNotContain("since unknown");
         lines[0].ShouldEndWith(", state alive");
     }
 
     [Fact]
-    public async Task Unclaim_AgentDoor_ForeignLiveHolder_KeepsClaimSpanAndLog()
+    public async Task Unclaim_AgentDoor_ForeignLiveHolder_KeepsClaimSpanAndWritesNoLog()
     {
         var project = await CreateProjectAsync();
         await CreateAgentFeatureAsync(project.Id, "claimable");
