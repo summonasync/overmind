@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
+using Overmind.Core;
 using Overmind.Host.Api;
 using Shouldly;
 using Xunit;
@@ -161,10 +162,40 @@ public sealed class StaleClaimTakeoverApiTests : IDisposable
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
-    private static string DeadFingerprint() => $"{int.MaxValue}:1764400000";
+    [Fact]
+    public async Task TouchKeepAlive_WithSessionHeader_DoesNotResurrectDeadHolder()
+    {
+        // The adapter stamps its session header on keep-alive posts too; if that path touched,
+        // a stuck adapter child would revive its dead runtime's stamp every period — the exact
+        // failure the Beat/Touch split exists to prevent (review F1).
+        var projectId = await CreateProjectAsync();
+        var dead = await SeedSessionAsync("obiwan", "claude", TimeSpan.Zero, fingerprint: DeadFingerprint());
+        await SeedClaimAsync(projectId, "007-keepalive", dead, "obiwan", "claude");
+
+        var detail = await _client.GetAsync($"/api/projects/{projectId}/planning/features/007-keepalive");
+        detail.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ScalarText($"SELECT HolderDeadAt FROM AgentSessions WHERE Id = '{Text(dead)}'"))
+            .ShouldNotBeNull();
+
+        using var touch = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/sessions/{dead}/touch");
+        touch.Headers.Add(SessionHeader.Name, dead.ToString());
+        var touchResponse = await _client.SendAsync(touch);
+
+        touchResponse.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ScalarText($"SELECT HolderDeadAt FROM AgentSessions WHERE Id = '{Text(dead)}'"))
+            .ShouldNotBeNull();
+
+        var caller = await SeedSessionAsync("han-solo", "claude", TimeSpan.Zero);
+        var claim = await ClaimAsync(projectId, "007-keepalive", caller, "han-solo", "claude");
+        claim.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private static string DeadFingerprint() =>
+        $"{AgentSession.MachineTag(Environment.MachineName)}:{int.MaxValue}:1764400000";
 
     private static string SelfFingerprint() =>
-        $"{Environment.ProcessId}:{new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).ToUnixTimeSeconds()}";
+        $"{AgentSession.MachineTag(Environment.MachineName)}:{Environment.ProcessId}:" +
+        $"{new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).ToUnixTimeSeconds()}";
 
     private async Task<HttpResponseMessage> ClaimAsync(
         Guid projectId, string slug, Guid sessionId, string alias, string vendor)

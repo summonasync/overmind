@@ -19,9 +19,10 @@ public sealed class AdapterFingerprintTests
         var value = AdapterFingerprint.Value;
         value.ShouldNotBeNull();
         var parts = value.Split(':');
-        parts.Length.ShouldBe(2);
-        int.Parse(parts[0]).ShouldBe(Environment.ProcessId);
-        long.Parse(parts[1]).ShouldBeGreaterThan(0);
+        parts.Length.ShouldBe(3);
+        parts[0].ShouldBe(AdapterFingerprint.BuildMachineTag(Environment.MachineName));
+        int.Parse(parts[1]).ShouldBe(Environment.ProcessId);
+        long.Parse(parts[2]).ShouldBeGreaterThan(0);
     }
 
     [Fact]
@@ -30,7 +31,8 @@ public sealed class AdapterFingerprintTests
         AdapterFingerprint.Resolve(new FixedParent(null));
 
         var parts = AdapterFingerprint.Value!.Split(':');
-        int.Parse(parts[0]).ShouldBe(Environment.ProcessId);
+        parts.Length.ShouldBe(3);
+        int.Parse(parts[1]).ShouldBe(Environment.ProcessId);
     }
 
     [Fact]
@@ -39,6 +41,19 @@ public sealed class AdapterFingerprintTests
         AdapterFingerprint.Resolve(new FixedParent(int.MaxValue - 1));
 
         var parts = AdapterFingerprint.Value!.Split(':');
-        int.Parse(parts[0]).ShouldBe(Environment.ProcessId);
+        parts.Length.ShouldBe(3);
+        int.Parse(parts[1]).ShouldBe(Environment.ProcessId);
+    }
+
+    [Theory]
+    [InlineData(" DESKTOP-Ab12 ", "desktopab12")]
+    [InlineData("a.b.local", "ablocal")]
+    [InlineData("0123456789abcdefgh", "0123456789ab")]
+    [InlineData("  ", "local")]
+    public void BuildMachineTag_MirrorsTheHostRule(string name, string expected)
+    {
+        // The adapter references no project; this mirrors AgentSession.MachineTag and is the
+        // contract pin keeping the two rules from drifting apart (EntryType precedent).
+        AdapterFingerprint.BuildMachineTag(name).ShouldBe(expected);
     }
 }

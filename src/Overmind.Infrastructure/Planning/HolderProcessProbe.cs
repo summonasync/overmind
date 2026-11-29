@@ -1,12 +1,13 @@
 using System.Diagnostics;
+using Overmind.Core;
 
 namespace Overmind.Infrastructure.Planning;
 
 public interface IHolderProcessProbe
 {
     // true = same process still running; false = proven gone (pid absent or reused);
-    // null = unknown (unparseable fingerprint, permission denied, unsupported platform).
-    bool? IsAlive(int pid, long startUnixSeconds);
+    // null = unknown (foreign machine, permission denied, unsupported platform).
+    bool? IsAlive(string machineTag, int pid, long startUnixSeconds);
 }
 
 public sealed class SystemHolderProcessProbe : IHolderProcessProbe
@@ -16,11 +17,20 @@ public sealed class SystemHolderProcessProbe : IHolderProcessProbe
     // still rejecting pid reuse (a recycled pid starts days/minutes apart, practically never ≤2s).
     private const long SkewToleranceSeconds = 2;
 
-    public bool? IsAlive(int pid, long startUnixSeconds)
+    private static readonly string SelfMachineTag = AgentSession.MachineTag(Environment.MachineName);
+
+    public bool? IsAlive(string machineTag, int pid, long startUnixSeconds)
     {
+        // Pids are per-machine: a stamp from another box (ssh tunnel on OVERMIND_API_URL still
+        // arrives as loopback) must never be read as a local death verdict.
+        if (!string.Equals(machineTag, SelfMachineTag, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         try
         {
-            var process = Process.GetProcessById(pid);
+            using var process = Process.GetProcessById(pid);
             var started = new DateTimeOffset(process.StartTime.ToUniversalTime()).ToUnixTimeSeconds();
             return Math.Abs(started - startUnixSeconds) <= SkewToleranceSeconds;
         }

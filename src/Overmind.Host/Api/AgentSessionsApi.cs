@@ -41,6 +41,12 @@ public static class AgentSessionsApi
             return HttpErrors.BadRequest(ex.Message);
         }
 
+        if (fingerprint is not null && !AgentSession.TryParseFingerprint(fingerprint, out _, out _, out _))
+        {
+            return HttpErrors.BadRequest(
+                "Process fingerprint must be '<machine-tag>:<pid>:<process-start-unix-seconds>'.");
+        }
+
         // Registration liveness door (issue f0e4c26f): two adapters with an explicit OVERMIND_ALIAS
         // must not both read alive — the second registration names the holder instead of silently
         // coexisting. Stale or ended holders free the alias, the placeholder path never hits this.
@@ -72,9 +78,14 @@ public static class AgentSessionsApi
 
             if (resumes)
             {
+                // The fingerprint read is pinned into the CAS: two first-adopters racing over a
+                // legacy row must not both land — the loser falls through to a fresh mint (F2).
+                var priorFp = prior.ProcessFingerprint;
                 var update = await db.AgentSessions
                     .Where(s => s.Id == priorId &&
                                 s.Alias == prior.Alias &&
+                                (priorFp == null ? s.ProcessFingerprint == null
+                                                 : s.ProcessFingerprint == priorFp) &&
                                 !db.AgentSessions.Any(h =>
                                     h.Id != priorId &&
                                     h.Alias == prior.Alias &&

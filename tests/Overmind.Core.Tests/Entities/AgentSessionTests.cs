@@ -414,28 +414,44 @@ public class AgentSessionTests
     }
 
     [Theory]
-    [InlineData(null, 0, false)]
-    [InlineData("", 0, false)]
-    [InlineData("agent", 0, false)]
-    [InlineData("42", 0, false)]
-    [InlineData("42:", 0, false)]
-    [InlineData(":42", 0, false)]
-    [InlineData("abc:42", 0, false)]
-    [InlineData("0:42", 0, false)]
-    [InlineData("-1:42", 0, false)]
-    [InlineData("42:abc", 0, false)]
-    [InlineData("42:0", 0, false)]
-    [InlineData("42:1764400000", 42, true)]
-    [InlineData(" 42 : 1764400000 ", 42, true)]
-    public void TryParseFingerprint_GuardsFormat(string? fingerprint, int expectedPid, bool expected)
+    [InlineData(null, "", 0, false)]
+    [InlineData("", "", 0, false)]
+    [InlineData("agent", "", 0, false)]
+    [InlineData("host:42", "", 0, false)]
+    [InlineData("host:42:", "", 0, false)]
+    [InlineData("host::42", "", 0, false)]
+    [InlineData("::42", "", 0, false)]
+    [InlineData("host:abc:42", "", 0, false)]
+    [InlineData("host:0:42", "", 0, false)]
+    [InlineData("host:-1:42", "", 0, false)]
+    [InlineData("host:42:abc", "", 0, false)]
+    [InlineData("host:42:0", "", 0, false)]
+    [InlineData("host:42::42", "", 0, false)]
+    [InlineData("host:42:1764400000", "host", 42, true)]
+    [InlineData(" host : 42 : 1764400000 ", "host", 42, true)]
+    public void TryParseFingerprint_GuardsGrammar(
+        string? fingerprint, string expectedTag, int expectedPid, bool expected)
     {
-        var parsed = AgentSession.TryParseFingerprint(fingerprint, out var pid, out var startUnixSeconds);
+        var parsed = AgentSession.TryParseFingerprint(
+            fingerprint, out var machineTag, out var pid, out var startUnixSeconds);
 
         parsed.ShouldBe(expected);
+        machineTag.ShouldBe(expectedTag);
         pid.ShouldBe(expectedPid);
         if (expected)
         {
             startUnixSeconds.ShouldBe(1764400000);
         }
+    }
+
+    [Theory]
+    [InlineData(" DESKTOP-Ab12 ", "desktopab12")]
+    [InlineData("a.b.local", "ablocal")]
+    [InlineData("0123456789abcdefgh", "0123456789ab")]
+    [InlineData("  ", "local")]
+    [InlineData("", "local")]
+    public void MachineTag_NormalizesToLetterDigitsPrefix(string name, string expected)
+    {
+        AgentSession.MachineTag(name).ShouldBe(expected);
     }
 }

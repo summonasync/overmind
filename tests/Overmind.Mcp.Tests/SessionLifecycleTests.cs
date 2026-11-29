@@ -48,7 +48,8 @@ public sealed class SessionLifecycleTests : IDisposable
         });
         var lifecycle = new AgentSessionLifecycle(http);
 
-        var returned = await lifecycle.RegisterAsync("Dan", "qwen", priorId, "412:1764400000", CancellationToken.None);
+        var returned = await lifecycle.RegisterAsync(
+            "Dan", "qwen", priorId, "deskab12:412:1764400000", CancellationToken.None);
 
         returned.ShouldBe(sessionId);
         var (method, uri, header) = Requests.Single();
@@ -56,7 +57,7 @@ public sealed class SessionLifecycleTests : IDisposable
         uri.ShouldBe("http://127.0.0.1:4761/api/agent/sessions");
         header.ShouldBeNull();
         var payload = System.Text.Json.Nodes.JsonNode.Parse(body!);
-        payload!["processFingerprint"]!.GetValue<string>().ShouldBe("412:1764400000");
+        payload!["processFingerprint"]!.GetValue<string>().ShouldBe("deskab12:412:1764400000");
         payload["priorSessionId"]!.GetValue<Guid>().ShouldBe(priorId);
     }
 

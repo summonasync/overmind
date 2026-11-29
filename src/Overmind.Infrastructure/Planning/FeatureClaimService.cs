@@ -219,21 +219,19 @@ public sealed class FeatureClaimService
         // claims show the truth the moment the process is gone — no heartbeat wait.
         if (_holderProbe is not null)
         {
-            var stamped = false;
             foreach (var session in sessions.Values)
             {
                 if (session.HolderDeadAt is null &&
-                    AgentSession.TryParseFingerprint(session.ProcessFingerprint, out var pid, out var startUnixSeconds) &&
-                    _holderProbe.IsAlive(pid, startUnixSeconds) == false)
+                    AgentSession.TryParseFingerprint(
+                        session.ProcessFingerprint, out var machineTag, out var pid, out var startUnixSeconds) &&
+                    _holderProbe.IsAlive(machineTag, pid, startUnixSeconds) == false)
                 {
+                    var id = session.Id;
+                    await _db.AgentSessions
+                        .Where(s => s.Id == id && s.HolderDeadAt == null)
+                        .ExecuteUpdateAsync(update => update.SetProperty(s => s.HolderDeadAt, now), ct);
                     session.MarkHolderDead(now);
-                    stamped = true;
                 }
-            }
-
-            if (stamped)
-            {
-                await _db.SaveChangesAsync(ct);
             }
         }
 
@@ -412,7 +410,8 @@ public sealed class FeatureClaimService
     }
 
     // Fail-open per spec: a row is marked dead only on a positive proof; probe errors, legacy
-    // rows without a fingerprint, and already-stamped rows all stay as they were.
+    // rows without a fingerprint, foreign machines, and already-stamped rows all stay as they
+    // were. The write is a targeted conditional update, never a full SaveChanges.
     private async Task ProbeHolderAsync(AgentSession? holder, DateTime now, CancellationToken ct)
     {
         if (_holderProbe is null || holder is null || holder.HolderDeadAt is not null)
@@ -420,15 +419,19 @@ public sealed class FeatureClaimService
             return;
         }
 
-        if (!AgentSession.TryParseFingerprint(holder.ProcessFingerprint, out var pid, out var startUnixSeconds))
+        if (!AgentSession.TryParseFingerprint(
+                holder.ProcessFingerprint, out var machineTag, out var pid, out var startUnixSeconds))
         {
             return;
         }
 
-        if (_holderProbe.IsAlive(pid, startUnixSeconds) == false)
+        if (_holderProbe.IsAlive(machineTag, pid, startUnixSeconds) == false)
         {
+            var id = holder.Id;
+            await _db.AgentSessions
+                .Where(s => s.Id == id && s.HolderDeadAt == null)
+                .ExecuteUpdateAsync(update => update.SetProperty(s => s.HolderDeadAt, now), ct);
             holder.MarkHolderDead(now);
-            await _db.SaveChangesAsync(ct);
         }
     }
 

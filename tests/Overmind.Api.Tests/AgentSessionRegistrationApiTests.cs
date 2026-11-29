@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
+using Overmind.Core;
 using Overmind.Host.Api;
 using Shouldly;
 using Xunit;
@@ -217,10 +218,10 @@ public sealed class AgentSessionRegistrationApiTests : IDisposable
     public async Task Register_FingerprintMismatchOnFingerprintedRow_MintsFresh()
     {
         var priorId = await SeedSessionAsync(
-            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40),
-            fingerprint: $"{Environment.ProcessId}:{NowUnixSeconds()}");
+            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40), fingerprint: SelfFingerprint());
 
-        var (id, alias, _) = await RegisterAsync("agent", "unknown", priorId, "999998:1764400000");
+        var (id, alias, _) = await RegisterAsync(
+            "agent", "unknown", priorId, $"{AgentSession.MachineTag(Environment.MachineName)}:999998:1764400000");
 
         id.ShouldNotBe(priorId);
         alias.ShouldBe("agent");
@@ -230,7 +231,8 @@ public sealed class AgentSessionRegistrationApiTests : IDisposable
     public async Task Register_FingerprintMismatchOnDeadFingerprintedRow_MintsFreshNeverResumes()
     {
         var priorId = await SeedSessionAsync(
-            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40), fingerprint: "999997:1764400000");
+            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40),
+            fingerprint: $"{AgentSession.MachineTag(Environment.MachineName)}:999997:1764400000");
 
         var (id, _, _) = await RegisterAsync("agent", "unknown", priorId, SelfFingerprint());
 
@@ -285,9 +287,8 @@ public sealed class AgentSessionRegistrationApiTests : IDisposable
     }
 
     private static string SelfFingerprint() =>
-        $"{Environment.ProcessId}:{new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).ToUnixTimeSeconds()}";
-
-    private static string NowUnixSeconds() => DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        $"{AgentSession.MachineTag(Environment.MachineName)}:{Environment.ProcessId}:" +
+        $"{new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).ToUnixTimeSeconds()}";
 
     private async Task<Guid> SeedSessionAsync(
         string alias, string vendor, TimeSpan lastSeenAgo, TimeSpan? endedAgo = null, string? fingerprint = null)

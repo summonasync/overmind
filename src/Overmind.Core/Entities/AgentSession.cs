@@ -108,9 +108,10 @@ public sealed class AgentSession
 
     public void SetRole(string role) => Role = NormalizeRole(role);
 
-    // Fingerprint = "<pid>:<start-time unix seconds>" of the owning runtime process. It proves
-    // WHO is reconnecting (register resume, issue 02f6678c) and lets the host probe whether that
-    // process still lives; a dead holder's claims go stale at once (owner ruling 2026-11-29).
+    // Fingerprint = "<machine-tag>:<pid>:<start-time unix seconds>" of the owning runtime process.
+    // It proves WHO is reconnecting (register resume, issue 02f6678c) and lets the host probe
+    // whether that process still lives; a dead holder's claims go stale at once (owner ruling
+    // 2026-11-29). The machine tag keeps an over-tunnel host from probing foreign pid namespaces.
     public void AdoptFingerprint(string? fingerprint) => ProcessFingerprint = NormalizeFingerprint(fingerprint);
 
     public bool MatchesFingerprint(string? fingerprint) =>
@@ -118,8 +119,18 @@ public sealed class AgentSession
         string.Equals(ProcessFingerprint, NormalizeFingerprint(fingerprint), StringComparison.Ordinal);
 
     // Idempotent: the stamp survives, so a later pid reuse cannot resurrect a dead holder's claims;
-    // only a resume-write on a matching fingerprint clears it.
+    // only a register write on a matching fingerprint (same machine, same process) clears it.
     public void MarkHolderDead(DateTime now) => HolderDeadAt ??= now;
+
+    public static string MachineTag(string machineName)
+    {
+        var chars = machineName.Trim().ToLowerInvariant()
+            .Where(char.IsLetterOrDigit)
+            .Take(12)
+            .ToArray();
+
+        return chars.Length == 0 ? "local" : new string(chars);
+    }
 
     public static string? NormalizeFingerprint(string? value)
     {
@@ -138,8 +149,10 @@ public sealed class AgentSession
         return trimmed;
     }
 
-    public static bool TryParseFingerprint(string? fingerprint, out int pid, out long startUnixSeconds)
+    public static bool TryParseFingerprint(
+        string? fingerprint, out string machineTag, out int pid, out long startUnixSeconds)
     {
+        machineTag = string.Empty;
         pid = 0;
         startUnixSeconds = 0;
         if (string.IsNullOrWhiteSpace(fingerprint))
@@ -147,15 +160,18 @@ public sealed class AgentSession
             return false;
         }
 
-        var parts = fingerprint.Trim().Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length != 2 ||
-            !int.TryParse(parts[0], out pid) || pid <= 0 ||
-            !long.TryParse(parts[1], out startUnixSeconds) || startUnixSeconds <= 0)
+        var parts = fingerprint.Trim().Split(':');
+        if (parts.Length != 3 ||
+            parts[0].Trim().Length == 0 ||
+            !int.TryParse(parts[1].Trim(), out pid) || pid <= 0 ||
+            !long.TryParse(parts[2].Trim(), out startUnixSeconds) || startUnixSeconds <= 0)
         {
+            machineTag = string.Empty;
             pid = 0;
             return false;
         }
 
+        machineTag = parts[0].Trim().ToLowerInvariant();
         return true;
     }
 
