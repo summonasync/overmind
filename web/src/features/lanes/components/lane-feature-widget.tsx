@@ -6,6 +6,7 @@ import { Badge } from "@/shared/ui/badge";
 import { featureStatusTone, priorityTone } from "@/features/planning";
 import type { PlanningFeaturePriority, PlanningFeatureStatus } from "@/features/planning";
 import { LaneWidgetMenu } from "@/features/lanes/components/lane-widget-menu";
+import type { LaneClaimAction } from "@/features/lanes/lib/use-feature-claim";
 import type { LaneClaimState } from "@/features/lanes/types";
 
 interface LaneFeatureWidgetProps {
@@ -21,6 +22,7 @@ interface LaneFeatureWidgetProps {
   claim?: ReactNode;
   claimAlias?: string | null;
   claimState?: LaneClaimState | null;
+  claimAction?: LaneClaimAction | null;
   children?: ReactNode;
 }
 
@@ -41,6 +43,7 @@ export function LaneFeatureWidget({
   claim,
   claimAlias,
   claimState,
+  claimAction,
   children,
 }: LaneFeatureWidgetProps) {
   const label = title ?? slug;
@@ -74,7 +77,14 @@ export function LaneFeatureWidget({
         {blocked ? <Badge tone="danger">blocked</Badge> : null}
         {claim !== undefined ? <span className="min-w-0 truncate">{claim}</span> : null}
         {href !== null ? (
-          <LaneWidgetMenu slug={slug} href={href} claimAlias={claimAlias} claimState={claimState} />
+          <LaneWidgetMenu
+            slug={slug}
+            href={href}
+            title={title}
+            claimAlias={claimAlias}
+            claimState={claimState}
+            claimAction={claimAction}
+          />
         ) : null}
       </div>
 

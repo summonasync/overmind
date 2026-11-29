@@ -22,6 +22,7 @@ import { LaneDropNote } from "@/features/lanes/components/lane-drop-note";
 import { LaneSortableCard } from "@/features/lanes/components/lane-sortable-card";
 import { LaneSortableList } from "@/features/lanes/components/lane-sortable-list";
 import type { LaneMoveController } from "@/features/lanes/lib/use-feature-queue-move";
+import type { LaneClaimController } from "@/features/lanes/lib/use-feature-claim";
 import type { LaneFeatureSummary, LaneRow } from "@/features/lanes/types";
 
 interface LaneCardProps {
@@ -32,6 +33,7 @@ interface LaneCardProps {
   features: LaneFeatureSummary[];
   moveTargets: ReadonlyMap<string, LaneMoveTarget>;
   queueMove: LaneMoveController;
+  claim: LaneClaimController;
   blockReason: LaneDropBlockReason | null;
   draggedSlug: string | null;
   dropError: LaneDropError | null;
@@ -47,6 +49,7 @@ interface LaneFeatureRowProps {
   boardItem: PlanningFeatureBoardItem | undefined;
   target: LaneMoveTarget | undefined;
   queueMove: LaneMoveController;
+  claim: LaneClaimController;
   sortableDisabled: boolean;
   dropMessage: string | null;
 }
@@ -65,6 +68,7 @@ function LaneFeatureRow({
   boardItem,
   target,
   queueMove,
+  claim,
   sortableDisabled,
   dropMessage,
 }: LaneFeatureRowProps) {
@@ -93,6 +97,7 @@ function LaneFeatureRow({
               href={featureHref(projectId, feature.slug)}
               claimAlias={feature.claimedByAlias}
               claimState={feature.claimState}
+              claimAction={claim.forFeature(feature.slug, boardItem ?? null)}
               claim={
                 <LaneClaimChip
                   alias={feature.claimedByAlias}
@@ -128,6 +133,7 @@ export function LaneCard({
   features,
   moveTargets,
   queueMove,
+  claim,
   blockReason,
   draggedSlug,
   dropError,
@@ -222,6 +228,7 @@ export function LaneCard({
                 boardItem={boardItems.get(feature.slug)}
                 target={moveTargets.get(feature.slug)}
                 queueMove={queueMove}
+                claim={claim}
                 sortableDisabled={blockReason !== null && feature.slug !== draggedSlug}
                 dropMessage={dropError?.slug === feature.slug ? dropError.message : null}
               />

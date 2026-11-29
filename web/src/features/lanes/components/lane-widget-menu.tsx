@@ -3,13 +3,17 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { claimActionAriaLabel } from "@/features/planning";
+import type { LaneClaimAction } from "@/features/lanes/lib/use-feature-claim";
 import type { LaneClaimState } from "@/features/lanes/types";
 
 interface LaneWidgetMenuProps {
   slug: string;
   href: string;
+  title?: string | null;
   claimAlias?: string | null;
   claimState?: LaneClaimState | null;
+  claimAction?: LaneClaimAction | null;
 }
 
 const keepPressLocal = (event: SyntheticEvent) => event.stopPropagation();
@@ -20,7 +24,9 @@ const itemClasses = cn(
   "focus-visible:outline-none focus-visible:bg-primary/10 focus-visible:text-primary",
 );
 
-export function LaneWidgetMenu({ slug, href, claimAlias, claimState }: LaneWidgetMenuProps) {
+const disabledItemClasses = "cursor-not-allowed text-muted hover:bg-transparent hover:text-muted";
+
+export function LaneWidgetMenu({ slug, href, title, claimAlias, claimState, claimAction }: LaneWidgetMenuProps) {
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const zoneRef = useRef<HTMLSpanElement>(null);
@@ -71,6 +77,7 @@ export function LaneWidgetMenu({ slug, href, claimAlias, claimState }: LaneWidge
     );
   };
 
+  const claimReadoutId = `lane-claim-${slug}`;
   const claimReadout =
     claimAlias === null || claimAlias === undefined
       ? "unclaimed"
@@ -114,8 +121,25 @@ export function LaneWidgetMenu({ slug, href, claimAlias, claimState }: LaneWidge
           <button type="button" role="menuitem" onClick={copyLink} className={itemClasses}>
             {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy link"}
           </button>
-          <div className="mt-1 border-t border-border px-3 py-1.5 text-xs text-muted">
+          {claimAction === null || claimAction === undefined ? null : (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={claimAction.action.disabled}
+              onClick={claimAction.run}
+              title={claimAction.action.reason}
+              aria-label={claimActionAriaLabel(claimAction.action, slug, title ?? slug)}
+              aria-describedby={claimAction.action.disabled || claimAction.error !== null ? claimReadoutId : undefined}
+              className={cn(itemClasses, claimAction.action.disabled && disabledItemClasses)}
+            >
+              {claimAction.action.label}
+            </button>
+          )}
+          <div id={claimReadoutId} className="mt-1 border-t border-border px-3 py-1.5 text-xs text-muted">
             {claimReadout}
+            {claimAction !== null && claimAction !== undefined && claimAction.error !== null ? (
+              <span className="mt-0.5 block text-danger">{claimAction.error.message}</span>
+            ) : null}
           </div>
         </div>
       ) : null}

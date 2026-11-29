@@ -48,6 +48,8 @@ export { updatePlanningFeature } from "./api";
 export { movePlanningFeatureQueue } from "./api";
 export type { PlanningQueueMove, PlanningQueueMoveValues } from "./api";
 export { compareBoardItems } from "./lib/board-order";
+export { claimActionAriaLabel, decideClaimAction, dispatchClaimAction } from "./lib/claim-action";
+export type { ClaimAction, ClaimStateCarrier } from "./lib/claim-action";
 export {
   BOARD_ARTIFACT_FILTERS,
   EMPTY_BOARD_FILTERS,
