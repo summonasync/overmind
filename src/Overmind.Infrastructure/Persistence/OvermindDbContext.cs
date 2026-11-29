@@ -357,6 +357,7 @@ public sealed class OvermindDbContext : DbContext
             builder.Property(s => s.Vendor).HasMaxLength(AgentSession.MaxIdentityLength);
             builder.Property(s => s.Role).HasMaxLength(AgentSession.MaxIdentityLength)
                 .HasDefaultValue(AgentSession.DefaultRole);
+            builder.Property(s => s.ProcessFingerprint).HasMaxLength(AgentSession.MaxFingerprintLength);
         });
 
         modelBuilder.Entity<Issue>(builder =>

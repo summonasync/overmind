@@ -3,6 +3,7 @@ namespace Overmind.Core;
 public sealed class AgentSession
 {
     public const int MaxIdentityLength = 32;
+    public const int MaxFingerprintLength = 64;
     public const string PlaceholderAlias = "agent";
     public const string MarshalRole = "marshal";
     public const string EmbeddedRole = "embedded";
@@ -20,8 +21,11 @@ public sealed class AgentSession
     public DateTime LastSeenAt { get; private set; }
     public DateTime? EndedAt { get; private set; }
     public DateTime? ReplyCursorAt { get; private set; }
+    public string? ProcessFingerprint { get; private set; }
+    public DateTime? HolderDeadAt { get; private set; }
 
-    public static AgentSession Create(string alias, string vendor, string role = DefaultRole)
+    public static AgentSession Create(
+        string alias, string vendor, string role = DefaultRole, string? processFingerprint = null)
     {
         var now = DateTime.UtcNow;
         return new AgentSession
@@ -31,7 +35,8 @@ public sealed class AgentSession
             Vendor = NormalizeIdentity(vendor, nameof(vendor)),
             Role = NormalizeRole(role),
             StartedAt = now,
-            LastSeenAt = now
+            LastSeenAt = now,
+            ProcessFingerprint = NormalizeFingerprint(processFingerprint)
         };
     }
 
@@ -64,6 +69,23 @@ public sealed class AgentSession
         }
 
         LastSeenAt = DateTime.UtcNow;
+
+        // A request from the session row is proof of life for its holder — an un-hung process
+        // clears its dead stamp; the register match leg is the other resurrection door.
+        HolderDeadAt = null;
+    }
+
+    // Keep-alive traffic (heartbeat POSTs, throttled touch pings): refreshes the heartbeat clock
+    // but never resurrects a holder the process probe has proven dead — a stuck adapter child must
+    // not hold its dead runtime's claims open forever.
+    public void Beat()
+    {
+        if (EndedAt is not null)
+        {
+            return;
+        }
+
+        LastSeenAt = DateTime.UtcNow;
     }
 
     public void End() => EndedAt ??= DateTime.UtcNow;
@@ -85,6 +107,57 @@ public sealed class AgentSession
     }
 
     public void SetRole(string role) => Role = NormalizeRole(role);
+
+    // Fingerprint = "<pid>:<start-time unix seconds>" of the owning runtime process. It proves
+    // WHO is reconnecting (register resume, issue 02f6678c) and lets the host probe whether that
+    // process still lives; a dead holder's claims go stale at once (owner ruling 2026-11-29).
+    public void AdoptFingerprint(string? fingerprint) => ProcessFingerprint = NormalizeFingerprint(fingerprint);
+
+    public bool MatchesFingerprint(string? fingerprint) =>
+        ProcessFingerprint is not null &&
+        string.Equals(ProcessFingerprint, NormalizeFingerprint(fingerprint), StringComparison.Ordinal);
+
+    // Idempotent: the stamp survives, so a later pid reuse cannot resurrect a dead holder's claims;
+    // only a resume-write on a matching fingerprint clears it.
+    public void MarkHolderDead(DateTime now) => HolderDeadAt ??= now;
+
+    public static string? NormalizeFingerprint(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > MaxFingerprintLength)
+        {
+            throw new ArgumentException(
+                $"Process fingerprint '{trimmed}' exceeds the {MaxFingerprintLength} character cap.", nameof(value));
+        }
+
+        return trimmed;
+    }
+
+    public static bool TryParseFingerprint(string? fingerprint, out int pid, out long startUnixSeconds)
+    {
+        pid = 0;
+        startUnixSeconds = 0;
+        if (string.IsNullOrWhiteSpace(fingerprint))
+        {
+            return false;
+        }
+
+        var parts = fingerprint.Trim().Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length != 2 ||
+            !int.TryParse(parts[0], out pid) || pid <= 0 ||
+            !long.TryParse(parts[1], out startUnixSeconds) || startUnixSeconds <= 0)
+        {
+            pid = 0;
+            return false;
+        }
+
+        return true;
+    }
 
     public void RenameAlias(string alias)
     {
@@ -112,6 +185,13 @@ public sealed class AgentSession
         if (EndedAt is not null)
         {
             return AgentSessionLiveness.Ended;
+        }
+
+        // A holder process proven dead is stale at once (owner ruling 2026-11-29): the heartbeat
+        // window only covers live-but-silent processes.
+        if (HolderDeadAt is not null)
+        {
+            return AgentSessionLiveness.Stale;
         }
 
         var lastSeen = observedLastSeenAt ?? LastSeenAt;
