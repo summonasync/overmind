@@ -205,6 +205,7 @@ test("a released claim invalidates the board row and the feature, no reload need
     const next = mutations.indexOf("\n  const ", start + 1);
     const body = mutations.slice(start, next === -1 ? mutations.length : next);
     assert.ok(body.includes("planningKeys.board(projectId)"), `${name} refreshes the board row`);
+    assert.ok(body.includes("planningKeys.inbox(projectId)"), `${name} refreshes the inbox`);
     assert.ok(
       body.includes("planningKeys.feature(projectId, variables.slug)"),
       `${name} refreshes the feature`,
