@@ -183,6 +183,7 @@ public static class DependencyInjection
         services.AddScoped<HumanInboxService>();
         services.AddScoped<HumanDigestSweeper>();
         services.AddScoped<UsagePricingCatalog>();
+        services.AddScoped<EstimateSizeCatalog>();
         services.AddScoped<UsageSummaryService>();
         services.AddScoped<CeremoniesService>();
         services.AddScoped<ManifestImporter>();

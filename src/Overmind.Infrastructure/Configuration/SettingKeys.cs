@@ -43,4 +43,5 @@ public static class SettingKeys
     public const string TelegramAllowedChatIds = "telegram.allowedChatIds";
 
     public const string UsagePricing = "usage.pricing";
+    public const string EstimateSizeHours = "estimate.sizeHours";
 }
