@@ -711,6 +711,113 @@ public sealed class AgentSessionLockApiTests : IDisposable
     }
 
     [Fact]
+    public async Task HumanDoor_Unclaim_LiveForeignHolder_ReleasesClosesSpanAndLogs()
+    {
+        var project = await CreateProjectAsync();
+        await CreateAgentFeatureAsync(project.Id, "claimable");
+        await SeedHolderSessionAsync(DateTime.UtcNow);
+        await ClaimFeatureAsync(project.Id, "claimable");
+        await SeedOpenSpanAsync(project.Id, "claimable", DateTime.UtcNow.AddMinutes(-42));
+
+        var response = await _client.PostAsync(
+            $"/api/projects/{project.Id}/planning/features/claimable/unclaim", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var echo = await response.Content.ReadFromJsonAsync<ClaimJson>(JsonOptions);
+        echo!.ClaimedByAlias.ShouldBeNull();
+        echo.ClaimedByVendor.ShouldBeNull();
+        echo.ClaimedAt.ShouldBeNull();
+        echo.ClaimState.ShouldBeNull();
+
+        var upper = project.Id.ToString().ToUpperInvariant();
+        (await ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM FeatureClaimSpans WHERE FeatureId = (SELECT Id FROM PlanningFeatures WHERE ProjectId = '{upper}' AND Slug = 'claimable') AND ReleasedAt IS NULL"))
+            .ShouldBe(0);
+        (await ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM FeatureClaimSpans WHERE FeatureId = (SELECT Id FROM PlanningFeatures WHERE ProjectId = '{upper}' AND Slug = 'claimable') AND ReleasedAt NOT NULL"))
+            .ShouldBe(1);
+
+        var feature = await _client.GetFromJsonAsync<FeatureJson>(
+            $"/api/projects/{project.Id}/planning/features/claimable", JsonOptions);
+        var lines = LogLines(feature!.Body);
+        lines.Count.ShouldBe(1);
+        lines[0].ShouldStartWith($"- {DateTime.UtcNow:yyyy-MM-dd} [ui] — claim released via the human door");
+        lines[0].ShouldContain("was held by Dan (qwen) since ");
+        lines[0].ShouldEndWith(", state alive");
+    }
+
+    [Fact]
+    public async Task Unclaim_AgentDoor_ForeignLiveHolder_KeepsClaimSpanAndLog()
+    {
+        var project = await CreateProjectAsync();
+        await CreateAgentFeatureAsync(project.Id, "claimable");
+        await SeedHolderSessionAsync(DateTime.UtcNow);
+        await ClaimFeatureAsync(project.Id, "claimable");
+        await SeedOpenSpanAsync(project.Id, "claimable", DateTime.UtcNow.AddMinutes(-42));
+
+        var response = await SendAsync(HttpMethod.Post,
+            $"/api/agent/projects/{project.Id}/planning/features/claimable/unclaim",
+            null, ForeignSessionId);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemJson>(JsonOptions);
+        problem!.Detail!.ShouldContain($"claim held by {HolderIdentity}");
+
+        var upper = project.Id.ToString().ToUpperInvariant();
+        (await ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM PlanningFeatures WHERE ProjectId = '{upper}' AND Slug = 'claimable' AND ClaimSessionId = '{HolderSessionId.ToString().ToUpperInvariant()}' AND ClaimedByAlias = 'Dan'"))
+            .ShouldBe(1);
+        (await ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM FeatureClaimSpans WHERE FeatureId = (SELECT Id FROM PlanningFeatures WHERE ProjectId = '{upper}' AND Slug = 'claimable') AND ReleasedAt IS NULL"))
+            .ShouldBe(1);
+        var feature = await _client.GetFromJsonAsync<FeatureJson>(
+            $"/api/projects/{project.Id}/planning/features/claimable", JsonOptions);
+        LogLines(feature!.Body).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task HumanDoor_Unclaim_FreeFeature_LogsNothing()
+    {
+        var project = await CreateProjectAsync();
+        await CreateAgentFeatureAsync(project.Id, "claimable");
+
+        var response = await _client.PostAsync(
+            $"/api/projects/{project.Id}/planning/features/claimable/unclaim", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var feature = await _client.GetFromJsonAsync<FeatureJson>(
+            $"/api/projects/{project.Id}/planning/features/claimable", JsonOptions);
+        LogLines(feature!.Body).ShouldBeEmpty();
+    }
+
+    private async Task SeedOpenSpanAsync(Guid projectId, string slug, DateTime claimedAt)
+    {
+        var featureId = await ScalarAsync<string>(
+            $"SELECT Id FROM PlanningFeatures WHERE ProjectId = '{projectId.ToString().ToUpperInvariant()}' AND Slug = '{slug}'");
+        await ExecuteAsync($"""
+            INSERT INTO FeatureClaimSpans (Id, ProjectId, FeatureId, Alias, Vendor, SessionId, ClaimedAt, ReleasedAt, ByHuman)
+            VALUES ('{Guid.NewGuid().ToString().ToUpperInvariant()}',
+                    '{projectId.ToString().ToUpperInvariant()}', '{featureId}',
+                    'Dan', 'qwen', '{HolderSessionId.ToString().ToUpperInvariant()}',
+                    '{claimedAt:yyyy-MM-dd HH:mm:ss}', NULL, 0)
+            """);
+    }
+
+    private static List<string> LogLines(string body)
+    {
+        var open = body.IndexOf("<log>", StringComparison.Ordinal);
+        var close = body.IndexOf("</log>", StringComparison.Ordinal);
+        if (open < 0 || close < open)
+        {
+            return [];
+        }
+
+        return [.. body[(open + 5)..close].Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("- ", StringComparison.Ordinal))];
+    }
+
+    [Fact]
     public async Task ReadPayloads_CarryClaimFields()
     {
         var project = await CreateProjectAsync();

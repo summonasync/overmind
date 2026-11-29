@@ -117,8 +117,16 @@ public sealed class FeatureClaimService
 
         if (sessionId is not { } callerId)
         {
+            // Identity and age must be read before Release() nulls the claim fields.
+            var holder = await _db.AgentSessions.FirstOrDefaultAsync(s => s.Id == holderId, ct);
+            var holderState = holder?.Liveness(DateTime.UtcNow, project.ClaimStaleThresholdMinutes)
+                              ?? AgentSessionLiveness.Ended;
+            var releaseLine = HumanReleaseLine(
+                feature.ClaimedByAlias ?? "unknown", feature.ClaimedByVendor ?? "unknown",
+                feature.ClaimedAt, holderState);
+
             feature.Release();
-            feature.AppendLog("claim released via the human door", PlanningLogSource.Ui);
+            feature.AppendLog(releaseLine, PlanningLogSource.Ui);
             await ClaimSpanLedger.CloseOpenAsync(_db, feature.Id, DateTime.UtcNow, ct);
             await _db.SaveChangesAsync(ct);
             await _materialization.DispatchAsync(projectId, ct);
@@ -140,6 +148,15 @@ public sealed class FeatureClaimService
         await _db.SaveChangesAsync(ct);
         await _materialization.DispatchAsync(projectId, ct);
         return feature;
+    }
+
+    internal static string HumanReleaseLine(
+        string alias, string vendor, DateTime? claimedAt, AgentSessionLiveness liveness)
+    {
+        var since = claimedAt is { } at ? $"{at:yyyy-MM-dd HH:mm} UTC" : "unknown";
+
+        return $"claim released via the human door — was held by {alias} ({vendor}) since {since}, " +
+               $"state {liveness.ToString().ToLowerInvariant()}";
     }
 
     // A renamed session takes its held claims with it: every snapshot bound to the session id moves

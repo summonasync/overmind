@@ -542,6 +542,58 @@ public sealed class FeatureClaimServiceTests : IDisposable
         PlanningLog.Parse(feature.Body).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(AgentSessionLiveness.Alive, "claim released via the human door — was held by Dan (qwen) since 2026-11-29 14:05 UTC, state alive")]
+    [InlineData(AgentSessionLiveness.Stale, "claim released via the human door — was held by Dan (qwen) since 2026-11-29 14:05 UTC, state stale")]
+    [InlineData(AgentSessionLiveness.Ended, "claim released via the human door — was held by Dan (qwen) since 2026-11-29 14:05 UTC, state ended")]
+    public void HumanReleaseLine_PinnedFormat(AgentSessionLiveness liveness, string expected)
+    {
+        var line = FeatureClaimService.HumanReleaseLine(
+            "Dan", "qwen", new DateTime(2026, 11, 29, 14, 5, 0, DateTimeKind.Utc), liveness);
+
+        line.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void HumanReleaseLine_MissingIdentityAndTime_SaysUnknown()
+    {
+        var line = FeatureClaimService.HumanReleaseLine("unknown", "unknown", null, AgentSessionLiveness.Ended);
+
+        line.ShouldBe("claim released via the human door — was held by unknown (unknown) since unknown, state ended");
+    }
+
+    [Fact]
+    public async Task Unclaim_HumanDoor_NamesTheReleasedHolder()
+    {
+        await CreateFeatureAsync();
+        var service = CreateClaimService();
+        await service.ClaimAsync(_projectId, "feat-a", "Dan", "qwen", HolderSessionId);
+
+        var released = await service.UnclaimAsync(_projectId, "feat-a");
+
+        var line = PlanningLog.Parse(released.Body).Last().Text;
+        line.ShouldStartWith("claim released via the human door — was held by Dan (qwen) since ");
+        line.ShouldEndWith(", state alive");
+    }
+
+    [Fact]
+    public async Task Unclaim_HumanDoor_PhantomHolderSession_LogsEndedState()
+    {
+        await CreateFeatureAsync();
+        var service = CreateClaimService();
+        await service.ClaimAsync(_projectId, "feat-a", "Dan", "qwen", HolderSessionId);
+
+        var sessionRow = await _context.AgentSessions.SingleAsync(s => s.Id == HolderSessionId);
+        _context.AgentSessions.Remove(sessionRow);
+        await _context.SaveChangesAsync();
+
+        var released = await service.UnclaimAsync(_projectId, "feat-a");
+
+        var line = PlanningLog.Parse(released.Body).Last().Text;
+        line.ShouldStartWith("claim released via the human door — was held by Dan (qwen) since ");
+        line.ShouldEndWith(", state ended");
+    }
+
     [Fact]
     public async Task EnsureHolder_UnclaimedFeature_AllowsAnySession()
     {
