@@ -48,6 +48,20 @@ public static class EstimateWrites
         return true;
     }
 
+    // The unique-violation retry rebuilds the artifact instance while the first attempt's
+    // feature log line survives on the tracked entity — stamping the fresh row columns-only
+    // keeps one honest old → new entry instead of two.
+    public static void Stamp(PlanningArtifact artifact, EstimateWrite write)
+    {
+        var (hours, size, bucket) = Normalize(write);
+        if (SameOn(artifact, hours, size, bucket))
+        {
+            return;
+        }
+
+        artifact.SetEstimate(hours, size, bucket, write.EstimatedBy);
+    }
+
     // Vocabulary calls are idempotent, so the entity re-normalizing these canonical values is
     // a no-op; this stays the single validation point above the entities (T0 SUG-1).
     private static (double? Hours, string? Size, string? Bucket) Normalize(EstimateWrite write)

@@ -188,6 +188,11 @@ public sealed class PlanningArtifactService
                 created.SetIndependent(true);
             }
 
+            if (estimate is not null)
+            {
+                EstimateWrites.Stamp(created, estimate);
+            }
+
             _db.PlanningArtifacts.Add(created);
 
             if (blockedBy is not null)

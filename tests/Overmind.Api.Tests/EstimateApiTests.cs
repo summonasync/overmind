@@ -548,6 +548,47 @@ public sealed class EstimateApiTests : IDisposable
         (await bad.Content.ReadAsStringAsync()).ShouldContain("none, hours, tshirt, both");
     }
 
+    [Fact]
+    public async Task TasksBatch_Estimate_RoundTripsPerRowAndLogsOnce()
+    {
+        var project = await CreateProjectAsync();
+        await CreateFeatureAsync(project.Id, "batch-est", "Batch estimate");
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/agent/projects/{project.Id}/planning/features/batch-est/artifacts/tasks", new
+            {
+                Tasks = new object[]
+                {
+                    new
+                    {
+                        Body = "<goal>First.</goal>",
+                        Order = 0,
+                        SetEstimate = true,
+                        EstimateSize = "M",
+                        EstimateBucket = "ui-custom",
+                        EstimatedBy = "mot",
+                    },
+                    new { Body = "<goal>Second.</goal>", Order = 1 },
+                },
+            });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var rows = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["artifacts"]!.AsArray();
+
+        var first = rows.Single(r => r["order"]!.GetValue<int>() == 0);
+        first["estimateSize"]!.GetValue<string>().ShouldBe("M");
+        first["estimateBucket"]!.GetValue<string>().ShouldBe("ui-custom");
+        first["estimatedBy"]!.GetValue<string>().ShouldBe("mot");
+        first["estimateBand"]!["min"]!.GetValue<double>().ShouldBe(32);
+        first["estimateBand"]!["basis"]!.GetValue<string>().ShouldBe("bucketCell");
+
+        var second = rows.Single(r => r["order"]!.GetValue<int>() == 1)!.AsObject();
+        second.Select(p => p.Key).ShouldNotContain("estimateBand");
+
+        var feature = await GetJsonAsync(FeatureUrl(project.Id, "batch-est"));
+        CountOf(feature["body"]!.GetValue<string>(), "estimate set: M · ui-custom by mot").ShouldBe(1);
+    }
+
     private static int CountOf(string haystack, string needle)
     {
         var count = 0;
