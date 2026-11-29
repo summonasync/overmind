@@ -179,6 +179,29 @@ public sealed class AgentSessionRegistrationApiTests : IDisposable
         vendor.ShouldBe("unknown");
     }
 
+    [Fact]
+    public async Task Register_ConcurrentLegacyAdoption_ExactlyOneRuntimeWinsTheRow()
+    {
+        // The fingerprint CAS under load: two first-adopters of one legacy row race — the loser
+        // must mint fresh, never overwrite the winner's stamp (review-02 W1, F2 shape).
+        var priorId = await SeedSessionAsync("danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40));
+        var tag = AgentSession.MachineTag(Environment.MachineName);
+
+        var firstTask = RegisterAsync("agent", "unknown", priorId, $"{tag}:400001:1764400000");
+        var secondTask = RegisterAsync("agent", "unknown", priorId, $"{tag}:400002:1764400000");
+        var first = await firstTask;
+        var second = await secondTask;
+
+        var resumed = new[] { first.Id, second.Id }.Count(id => id == priorId);
+        resumed.ShouldBe(1);
+        // one wins priorId, the loser mints a fresh row → 2 total rows.
+        (await ScalarCountAsync("SELECT COUNT(*) FROM AgentSessions")).ShouldBe(2);
+        var winnerFp = await ScalarAsync(
+            $"SELECT ProcessFingerprint FROM AgentSessions WHERE Id = '{priorId.ToString().ToUpperInvariant()}'");
+        (winnerFp!.EndsWith(":400001:1764400000", StringComparison.Ordinal) ||
+         winnerFp.EndsWith(":400002:1764400000", StringComparison.Ordinal)).ShouldBeTrue();
+    }
+
     private async Task<(Guid Id, string Alias, string Vendor)> RegisterAsync(
         string alias, string vendor, Guid? priorSessionId)
     {

@@ -31,7 +31,7 @@ public sealed class SessionTouchMiddleware(RequestDelegate next)
                 // traffic must not resurrect a holder the process probe has proven dead:
                 // /sessions/{id}/touch beats, everything else is a live request and touches.
                 var keepAlive = context.Request.Path.StartsWithSegments("/api/agent/sessions") &&
-                    context.Request.Path.Value!.Contains("/touch", StringComparison.Ordinal);
+                    context.Request.Path.Value!.Contains("/touch", StringComparison.OrdinalIgnoreCase);
                 if (keepAlive)
                 {
                     session.Beat();
