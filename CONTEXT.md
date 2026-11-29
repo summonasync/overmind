@@ -84,6 +84,8 @@ References **no other project** — a deliberate decoupling: the adapter is a th
 
 Dev-loop caveat: running via `dotnet exec overmind-mcp.dll` makes `Environment.ProcessPath` the muxer, so a non-dry-run install from a dev loop would register the wrong path — install from the packaged binary (or the stable link) only.
 
+**Session identity is the runtime process, not the workspace** (process-scoped-identity, ADR 2026-11-29). The adapter resolves `<pid>:<start-time>` of its parent runtime (`AdapterFingerprint`, own process as fallback, null when unresolvable) and stamps it on every `POST /api/agent/sessions`; `Register` resumes the workspace-stamped row only on a fingerprint match or when the row predates fingerprints (adoption stamps it). A foreign fingerprint against a live holder mints a fresh row — two terminals in one repo are two principals, and an alias collision surfaces at the `session_identity_set` named-409 door. Subagents share the orchestrator's row via the common parent (258 contract). Host-side, the same fingerprint feeds the dead-holder probe: a proven-gone process stamps `HolderDeadAt`, every liveness read goes stale at once, and stale claims are take-over-able by any agent; heartbeat beats never resurrect a dead stamp.
+
 
 ### `web/` — Next.js 16 static-export SPA
 
