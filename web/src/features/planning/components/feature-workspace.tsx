@@ -27,7 +27,13 @@ import { TaskBoard } from "@/features/planning/components/task-board";
 import { TaskDependenciesPanel } from "@/features/planning/components/task-dependencies-panel";
 import { TaskEditor } from "@/features/planning/components/task-editor";
 import { FeatureUsageSection } from "@/features/usage";
-import { usePlanningFeature, usePlanningMutations } from "@/features/planning/lib/use-planning";
+import {
+  usePlanningBoard,
+  usePlanningFeature,
+  usePlanningMutations,
+} from "@/features/planning/lib/use-planning";
+import { decideClaimAction } from "@/features/planning/lib/claim-action";
+import { ClaimActionControl } from "@/features/planning/components/claim-action-control";
 import { allowedTransitions, featureStatusOptions } from "@/features/planning/lib/feature-transitions";
 import { artifactStatusTone } from "@/features/planning/lib/status-tone";
 import {
@@ -75,6 +81,7 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
   const [declineTarget, setDeclineTarget] = useState<PlanningArtifactResponse | null>(null);
 
   const { data: feature, loading, error } = usePlanningFeature(projectId, slug);
+  const { data: board, loading: boardLoading, error: boardError } = usePlanningBoard(projectId);
   const {
     updateFeature,
     deleteFeature,
@@ -85,7 +92,21 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
     appendArtifactLog,
     validateArtifact,
     declineArtifact,
+    claimFeature,
+    unclaimFeature,
   } = usePlanningMutations(projectId);
+
+  const claimPending = claimFeature.isPending || unclaimFeature.isPending;
+
+  // The board row is the same claim truth the chip reads; unresolved means a disabled control, not no control.
+  const claimAction = decideClaimAction({
+    claim: board.find((item) => item.slug === slug) ?? null,
+    loading: boardLoading,
+    pending: claimPending,
+  });
+
+  const handleClaim = () => claimFeature.mutate({ slug, alias: "board", vendor: "human" });
+  const handleUnclaim = () => unclaimFeature.mutate({ slug });
 
   const setTab = (next: PlanningTab) => {
     setTabState(next);
@@ -104,6 +125,15 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
       <div className="space-y-4">
         <PageBackLink href={`/dashboard?project=${projectId}`} label="Dashboard" />
         <PageHeader title={slug} description="Feature workspace" />
+        <div className="flex flex-wrap items-center gap-2">
+          <ClaimActionControl
+            slug={slug}
+            title={slug}
+            action={claimAction}
+            onClaim={handleClaim}
+            onUnclaim={handleUnclaim}
+          />
+        </div>
         <ErrorText error={error ?? new Error(`Feature '${slug}' was not found.`)} />
       </div>
     );
@@ -170,6 +200,13 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
             priority={feature.priority}
           />
           <Badge>v{feature.version}</Badge>
+          <ClaimActionControl
+            slug={slug}
+            title={feature.title}
+            action={claimAction}
+            onClaim={handleClaim}
+            onUnclaim={handleUnclaim}
+          />
           <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
             <Pencil size={12} aria-hidden />
             Edit
@@ -186,7 +223,14 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
         </div>
       </header>
 
-      <ErrorText error={updateFeature.error as Error | null} />
+      <ErrorText
+        error={
+          (updateFeature.error as Error | null) ??
+          (claimFeature.error as Error | null) ??
+          (unclaimFeature.error as Error | null) ??
+          boardError
+        }
+      />
 
       <FeatureDependenciesPanel projectId={projectId} feature={feature} />
 
