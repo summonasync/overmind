@@ -92,7 +92,6 @@ export function LaneFeatureWidget({
         {estimate !== undefined ? (
           <EstimateChip estimate={estimate} display={estimateDisplay} />
         ) : null}
-        {claim !== undefined ? <span className="min-w-0 truncate">{claim}</span> : null}
         {href !== null ? (
           <LaneWidgetMenu
             slug={slug}
@@ -123,6 +122,14 @@ export function LaneFeatureWidget({
           >
             <div className="h-full bg-primary" style={{ width: `${percent}%` }} />
           </div>
+        </div>
+      ) : null}
+
+      {/* The claim got its own line: squeezed next to the estimate and the badges it read cramped
+          (owner poke 2026-11-30 — «перенеси таск клейм на следующую строку»). Chip untouched inside. */}
+      {claim !== undefined ? (
+        <div data-lane-widget-claim className="flex min-w-0 items-center gap-1">
+          <span className="min-w-0 truncate">{claim}</span>
         </div>
       ) : null}
 

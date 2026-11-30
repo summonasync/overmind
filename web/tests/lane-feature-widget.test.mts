@@ -109,3 +109,20 @@ test("the chevron menu rides the widget and carries the claim identity for its r
     "the menu readout gets the holder alias and claim state from the consumers",
   );
 });
+
+test("the claim chip got its own line under the task counters, out of the head row", () => {
+  const source = widget();
+  const headRow = source.indexOf('className="flex min-w-0 items-center gap-2"');
+  const counters = source.indexOf("{taskDone}/{taskTotal} done");
+  const claimLine = source.indexOf("data-lane-widget-claim");
+  assert.ok(headRow > 0 && counters > 0 && claimLine > 0, "all three anchors exist in the markup");
+  assert.ok(
+    !source.slice(headRow, counters).includes("{claim}"),
+    "the head row no longer squeezes the holder between the estimate and the menu",
+  );
+  assert.ok(claimLine > counters, "the claim line sits below the progress block");
+  assert.ok(
+    source.indexOf('<span className="min-w-0 truncate">{claim}</span>', claimLine) > claimLine,
+    "the chip keeps its truncate wrapper, only the line moved",
+  );
+});
