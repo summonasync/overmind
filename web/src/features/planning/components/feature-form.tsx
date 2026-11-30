@@ -90,6 +90,9 @@ export function FeatureForm({
       slug: nextSlug,
       title: nextTitle,
       body,
+      // The stored body gains log lines while this page sits open, so only text the human actually
+      // edited may reach the wire; the loaded copy would trip the server's append-only guard.
+      ...(initial !== undefined && body !== initial.body ? { setBody: true } : {}),
       priority,
       // Touching an estimate input commits the whole triple — a blank field under this flag clears.
       ...(estimateTouched

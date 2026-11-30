@@ -280,6 +280,12 @@ export interface PlanningFeatureFormValues extends EstimateWriteValues {
   slug: string;
   title: string;
   body: string;
+  /**
+   * Edit door, same shape as `setEstimate`: absent means the stored body is hands-off. Without it an
+   * open page resubmits the copy it loaded and the server's append-only log guard rejects the save.
+   * The create door always writes `body`, so the flag never rides there.
+   */
+  setBody?: boolean;
   priority: PlanningFeaturePriority;
 }
 
