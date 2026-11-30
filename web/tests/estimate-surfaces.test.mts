@@ -371,3 +371,121 @@ test("the edit affordance hides every estimate input in the none mode", () => {
   assert.ok(form.includes("feature-estimate-bucket"));
   assert.ok(form.includes("setEstimate: true"));
 });
+
+// The 280 door: an estimate-only save must not resend the body the page loaded, because an agent may
+// have appended a log line to the stored one since — that is what the guard rejects.
+test("an untouched body is absent from the update, an edited one passes verbatim", () => {
+  const loaded = "# Demo\n\n<log>\n- 2026-11-30 [agent] — appended while the page sat open\n</log>";
+  const estimateOnly = estimateFormUpdate({
+    slug: "042-demo",
+    title: "Demo",
+    body: loaded,
+    priority: "p2",
+    setEstimate: true,
+    estimateHours: 30,
+    estimateSize: null,
+    estimateBucket: null,
+  });
+  assert.equal("body" in estimateOnly, false, "the loaded copy must not ride the update");
+  assert.equal(estimateOnly.setEstimate, true);
+  assert.equal(estimateOnly.estimateHours, 30);
+
+  const edited = estimateFormUpdate({
+    slug: "042-demo",
+    title: "Demo",
+    body: "# Demo rewritten",
+    setBody: true,
+    priority: "p2",
+  });
+  assert.equal(edited.body, "# Demo rewritten");
+});
+
+async function updateWirePayload(
+  values: ReturnType<typeof estimateFormUpdate>,
+): Promise<Record<string, unknown>> {
+  const { updatePlanningFeature } = (await jiti.import("../src/features/planning/api.ts")) as {
+    updatePlanningFeature(projectId: string, slug: string, values: unknown): Promise<unknown>;
+  };
+  const previous = globalThis.fetch;
+  let captured = "";
+  globalThis.fetch = (async (_input: unknown, init?: { body?: BodyInit | null }) => {
+    captured = String(init?.body ?? "");
+    return new Response(JSON.stringify({ slug: "042-demo" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as unknown as typeof fetch;
+  try {
+    await updatePlanningFeature("proj", "042-demo", values);
+  } finally {
+    globalThis.fetch = previous;
+  }
+  assert.ok(captured.length > 0, "the update must put a JSON payload on the wire");
+  return JSON.parse(captured) as Record<string, unknown>;
+}
+
+test("the wire no-op for an untouched body is the explicit null the door already reads as hands-off", async () => {
+  const payload = await updateWirePayload(
+    estimateFormUpdate({
+      slug: "042-demo",
+      title: "Demo",
+      body: "# Demo\n\n<log>\n- 2026-11-30 [agent] — the guard lives here\n</log>",
+      priority: "p1",
+      setEstimate: true,
+      estimateHours: 12,
+      estimateSize: "M",
+      estimateBucket: "crud",
+    }),
+  );
+  assert.equal(payload.body, null, "absent from the form means null on the wire");
+  assert.equal(payload.title, "Demo");
+  assert.equal(payload.priority, "p1");
+  assert.equal(payload.status, null);
+  assert.equal(payload.lane, null);
+  assert.equal(payload.setEstimate, true);
+  assert.equal(payload.estimateHours, 12);
+  assert.equal(payload.estimateSize, "M");
+  assert.equal(payload.estimateBucket, "crud");
+});
+
+test("an edited body round-trips through the same door", async () => {
+  const payload = await updateWirePayload(
+    estimateFormUpdate({
+      slug: "042-demo",
+      title: "Demo",
+      body: "# Demo\n\nrewritten by hand",
+      setBody: true,
+      priority: "p2",
+    }),
+  );
+  assert.equal(payload.body, "# Demo\n\nrewritten by hand");
+  assert.equal(payload.setEstimate, undefined);
+});
+
+test("the form dirties the body by comparison and never re-serializes it on the way out", () => {
+  const form = source("../src/features/planning/components/feature-form.tsx");
+  assert.ok(form.includes("body !== initial.body"), "the dirty rule compares against the loaded copy");
+  assert.ok(form.includes("setBody: true"), "the flag rides only on a real edit");
+  assert.ok(form.includes("initial !== undefined"), "the create door keeps writing the body");
+
+  const write = source("../src/features/planning/lib/estimate-write.ts");
+  assert.ok(write.includes("? { body: values.body } : {}"), "the edited text passes verbatim");
+  assert.ok(!write.includes("values.body.trim()"), "no normalization at the submit seam");
+});
+
+test("both feature edit affordances write through the one builder, no other door resends a body", () => {
+  for (const path of [
+    "../src/features/planning/components/feature-workspace.tsx",
+    "../src/pages/planning-page/ui/planning-page.tsx",
+  ]) {
+    assert.ok(source(path).includes("estimateFormUpdate(values)"), `${path} must not hand-roll the payload`);
+  }
+  assert.ok(
+    source("../src/features/planning/components/feature-board.tsx").includes("{ status }"),
+    "the status select sends status only",
+  );
+  assert.ok(
+    source("../src/features/planning/components/feature-priority-select.tsx").includes("{ priority: next }"),
+    "the priority select sends priority only",
+  );
+});

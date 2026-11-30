@@ -48,6 +48,8 @@ export function updatePlanningFeature(
   slug: string,
   values: UpdatePlanningFeatureValues,
 ): Promise<PlanningFeatureResponse> {
+  // A field the form left alone rides as an explicit null, which the server reads as hands-off.
+  // That is the whole no-op contract for this door — an absent key deserializes to the same null.
   return apiPut<PlanningFeatureResponse>(`/projects/${projectId}/planning/features/${slug}`, {
     title: values.title ?? null,
     body: values.body ?? null,
