@@ -52,6 +52,8 @@ import type {
   LaneFeatureDragData,
 } from "@/features/lanes/lib/lane-dnd-data";
 import { useLaneDrop } from "@/features/lanes/lib/use-lane-drop";
+import { useFeatureClaim } from "@/features/lanes/lib/use-feature-claim";
+import type { LaneClaimController } from "@/features/lanes/lib/use-feature-claim";
 import { useFeatureQueueMove } from "@/features/lanes/lib/use-feature-queue-move";
 import { useLanes } from "@/features/lanes/lib/use-lanes";
 import type { LaneRow } from "@/features/lanes/types";
@@ -69,6 +71,7 @@ interface UnlanedFeatureRowProps {
   projectId: string;
   numbering: ProjectNumbering;
   item: PlanningFeatureBoardItem;
+  claim: LaneClaimController;
   dropMessage: string | null;
   estimateDisplay: EstimateDisplayMode;
 }
@@ -77,6 +80,7 @@ function UnlanedFeatureRow({
   projectId,
   numbering,
   item,
+  claim,
   dropMessage,
   estimateDisplay,
 }: UnlanedFeatureRowProps) {
@@ -103,6 +107,7 @@ function UnlanedFeatureRow({
               claimState={item.claimState}
               estimate={item}
               estimateDisplay={estimateDisplay}
+              claimAction={claim.forFeature(item.slug, item)}
               claim={<FeatureClaimChip item={item} />}
             >
               <FeatureLaneActions projectId={projectId} slug={item.slug} currentLane={null} />
@@ -131,6 +136,9 @@ export function LaneBoard() {
   // its target was numbered against the pre-move band and would land on a slot that no longer means that.
   const queueMove = useFeatureQueueMove(projectId);
   const drop = useLaneDrop(projectId);
+  // Shared across the cards on purpose: the claim truth is one board query, and per-card mutation objects
+  // would re-subscribe it once per row for a request only one card can be making.
+  const claim = useFeatureClaim(projectId);
 
   const lanes = useMemo(
     () =>
@@ -282,6 +290,7 @@ export function LaneBoard() {
                 features={visibleByLane.get(lane.name)?.features ?? []}
                 moveTargets={moveTargets}
                 queueMove={queueMove}
+                claim={claim}
                 blockReason={dragged === null ? null : laneDropBlockReason(lane, dragged.slug)}
                 draggedSlug={dragged?.slug ?? null}
                 dropError={drop.dropError}
@@ -330,6 +339,7 @@ export function LaneBoard() {
                         projectId={projectId}
                         numbering={numbering}
                         item={item}
+                        claim={claim}
                         dropMessage={drop.dropError?.slug === item.slug ? drop.dropError.message : null}
                         estimateDisplay={estimateDisplay}
                       />

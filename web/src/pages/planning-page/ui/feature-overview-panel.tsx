@@ -4,8 +4,6 @@ import { CircleHelp, ClipboardList } from "lucide-react";
 import { MarkdownViewer } from "@/shared/ui/markdown-viewer";
 import { formatCalendarDate } from "@/shared/lib/relative-time";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
-import { ErrorText } from "@/shared/ui/error-text";
 import { InfoPanelSection } from "@/widgets/app-shell";
 import { FeatureClaimChip } from "@/features/planning/components/feature-claim-chip";
 import {
@@ -19,7 +17,6 @@ import {
   hasEstimate,
   sumEstimateBands,
 } from "@/features/planning";
-import { usePlanningMutations } from "@/features/planning/lib/use-planning";
 import { useProjectEstimateDisplay } from "@/features/projects";
 import {
   artifactStatusTone,
@@ -41,7 +38,6 @@ interface FeatureOverviewPanelProps {
 export function FeatureOverviewPanel({ projectId, slug }: FeatureOverviewPanelProps) {
   const { data: feature } = usePlanningFeature(projectId, slug);
   const { data: board } = usePlanningBoard(projectId);
-  const { claimFeature, unclaimFeature } = usePlanningMutations(projectId);
   const estimateDisplay = useProjectEstimateDisplay(projectId);
 
   if (feature === null) {
@@ -72,24 +68,6 @@ export function FeatureOverviewPanel({ projectId, slug }: FeatureOverviewPanelPr
             {boardItem !== undefined ? <FeatureClaimChip item={boardItem} /> : null}
             {feature.isBlocked ? <Badge tone="danger">blocked</Badge> : null}
           </div>
-
-          {boardItem !== undefined ? (
-            <div className="flex items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={claimFeature.isPending || unclaimFeature.isPending}
-                onClick={() =>
-                  boardItem.claimedByAlias === null
-                    ? claimFeature.mutate({ slug: boardItem.slug, alias: "board", vendor: "human" })
-                    : unclaimFeature.mutate({ slug: boardItem.slug })
-                }
-              >
-                {boardItem.claimedByAlias === null ? "Claim" : "Unclaim"}
-              </Button>
-              <ErrorText error={(claimFeature.error ?? unclaimFeature.error) as Error | null} />
-            </div>
-          ) : null}
 
           {tasksTotal > 0 ? (
             <div className="space-y-1">

@@ -67,6 +67,8 @@ export {
 export type { BandSum, EstimateView } from "./lib/estimate-format";
 export { estimateFormUpdate } from "./lib/estimate-write";
 export { ESTIMATE_BUCKETS } from "./types";
+export { claimActionAriaLabel, decideClaimAction, dispatchClaimAction } from "./lib/claim-action";
+export type { ClaimAction, ClaimStateCarrier } from "./lib/claim-action";
 export {
   BOARD_ARTIFACT_FILTERS,
   EMPTY_BOARD_FILTERS,

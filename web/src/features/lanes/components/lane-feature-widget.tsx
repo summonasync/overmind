@@ -16,6 +16,7 @@ import type {
 import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import { DEFAULT_ESTIMATE_DISPLAY } from "@/shared/lib/estimate-display";
 import { LaneWidgetMenu } from "@/features/lanes/components/lane-widget-menu";
+import type { LaneClaimAction } from "@/features/lanes/lib/use-feature-claim";
 import type { LaneClaimState } from "@/features/lanes/types";
 
 interface LaneFeatureWidgetProps {
@@ -33,6 +34,7 @@ interface LaneFeatureWidgetProps {
   claimState?: LaneClaimState | null;
   estimate?: EstimateFields | null;
   estimateDisplay?: EstimateDisplayMode;
+  claimAction?: LaneClaimAction | null;
   children?: ReactNode;
 }
 
@@ -55,6 +57,7 @@ export function LaneFeatureWidget({
   claimState,
   estimate,
   estimateDisplay = DEFAULT_ESTIMATE_DISPLAY,
+  claimAction,
   children,
 }: LaneFeatureWidgetProps) {
   const label = title ?? slug;
@@ -91,7 +94,14 @@ export function LaneFeatureWidget({
         ) : null}
         {claim !== undefined ? <span className="min-w-0 truncate">{claim}</span> : null}
         {href !== null ? (
-          <LaneWidgetMenu slug={slug} href={href} claimAlias={claimAlias} claimState={claimState} />
+          <LaneWidgetMenu
+            slug={slug}
+            href={href}
+            title={title}
+            claimAlias={claimAlias}
+            claimState={claimState}
+            claimAction={claimAction}
+          />
         ) : null}
       </div>
 
