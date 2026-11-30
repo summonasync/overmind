@@ -6,6 +6,8 @@ namespace Overmind.Core.Tests.Entities;
 public class EstimateVocabularyTests
 {
     [Theory]
+    [InlineData("xs", "XS")]
+    [InlineData(" XS ", "XS")]
     [InlineData("S", "S")]
     [InlineData("m", "M")]
     [InlineData(" XL ", "XL")]
@@ -20,17 +22,17 @@ public class EstimateVocabularyTests
     [InlineData("XXL")]
     [InlineData("XXXL")]
     [InlineData("xxl")]
-    [InlineData("XS")]
     [InlineData("Large")]
     [InlineData("medium")]
     [InlineData("S/M")]
+    [InlineData("XSS")]
     public void NormalizeSize_UnknownValue_RefusesNamingTheAllowedSet(string input)
     {
         var ex = Should.Throw<PlanningException>(() => EstimateVocabulary.NormalizeSize(input));
 
         ex.Kind.ShouldBe(PlanningFailureKind.InvalidInput);
         ex.Code.ShouldBe(PlanningFailureCode.InvalidEstimateSize);
-        ex.Message.ShouldContain("S, M, L, XL");
+        ex.Message.ShouldContain("XS, S, M, L, XL");
     }
 
     [Theory]
@@ -151,6 +153,7 @@ public class EstimateVocabularyTests
     [InlineData(null, null, "crud", "crud")]
     [InlineData(8.0, "S", "crud", "8h · S · crud")]
     [InlineData(8.5, "XL", "qa-regression", "8.5h · XL · qa-regression")]
+    [InlineData(2.0, "XS", "pm", "2h · XS · pm")]
     public void Summarize_Combinations_RendersOneDeterministicLabel(
         double? hours, string? size, string? bucket, string expected) =>
         EstimateVocabulary.Summarize(hours, size, bucket).ShouldBe(expected);
@@ -158,7 +161,7 @@ public class EstimateVocabularyTests
     [Fact]
     public void SizeAndBucketSets_AreClosedAndMatchAugurVocabulary()
     {
-        EstimateVocabulary.Sizes.ShouldBe(["S", "M", "L", "XL"]);
+        EstimateVocabulary.Sizes.ShouldBe(["XS", "S", "M", "L", "XL"]);
         EstimateVocabulary.Buckets.ShouldBe(
             [
                 "crud", "ui-std", "ui-custom", "integration", "domain", "migration", "infra", "security",

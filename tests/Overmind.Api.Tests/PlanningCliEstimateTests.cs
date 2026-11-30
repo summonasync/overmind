@@ -46,6 +46,24 @@ public class PlanningCliEstimateTests
     }
 
     [Fact]
+    public async Task FeatureEstimate_XsSize_SendsThroughAndRendersTheXsBand()
+    {
+        var stub = Stub(UpdatePath, """
+            {"slug":"275-feature-estimates","status":"inProgress","version":13,"estimateSize":"XS",
+             "estimateBand":{"min":2,"max":12,"typical":4,"basis":"sizeTable"}}
+            """);
+        var (output, _, code, _) = await RunAsync(
+            ["planning", "feature", "estimate", Slug, "--size", "XS", "--project", ProjectId],
+            stub,
+            Options());
+
+        code.ShouldBe(0);
+        stub.BodyOf(r => r.Path == UpdatePath).ShouldContain("\"estimateSize\":\"XS\"");
+        output.ShouldContain("XS");
+        output.ShouldContain("band 2-12h typical 4h");
+    }
+
+    [Fact]
     public async Task FeatureEstimate_ClearFlag_NullsTheTripleAndSaysCleared()
     {
         var stub = Stub(UpdatePath, """{"slug":"275-feature-estimates","status":"inProgress","version":12}""");

@@ -44,7 +44,7 @@ public sealed class PlanningEstimateTools
         [Description("Feature slug of the card to estimate.")] string slug,
         [Description("Optional project id.")] Guid? projectId = null,
         [Description("Hours, one decimal, above 0 up to 100000; omit to clear.")] double? hours = null,
-        [Description("T-shirt size: S, M, L or XL; omit to clear.")] string? size = null,
+        [Description("T-shirt size: XS, S, M, L or XL; omit to clear.")] string? size = null,
         [Description("Augur bucket key, validated host-side; omit to clear.")] string? bucket = null,
         [Description("True nulls the whole triple; pass it alone.")] bool clear = false,
         [Description("Task alias instead of the feature: <slug>/T<order>.")] string? alias = null,
