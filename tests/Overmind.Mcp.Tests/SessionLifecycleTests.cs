@@ -39,16 +39,26 @@ public sealed class SessionLifecycleTests : IDisposable
     public async Task Register_PostsAliasVendor_ReturnsSessionId()
     {
         var sessionId = Guid.NewGuid();
-        var http = Client(_ => JsonBody(new { id = sessionId, alias = "Dan", vendor = "qwen" }));
+        var priorId = Guid.NewGuid();
+        string? body = null;
+        var http = Client(req =>
+        {
+            body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return JsonBody(new { id = sessionId, alias = "Dan", vendor = "qwen" });
+        });
         var lifecycle = new AgentSessionLifecycle(http);
 
-        var returned = await lifecycle.RegisterAsync("Dan", "qwen", null, CancellationToken.None);
+        var returned = await lifecycle.RegisterAsync(
+            "Dan", "qwen", priorId, "deskab12:412:1764400000", CancellationToken.None);
 
         returned.ShouldBe(sessionId);
         var (method, uri, header) = Requests.Single();
         method.ShouldBe("POST");
         uri.ShouldBe("http://127.0.0.1:4761/api/agent/sessions");
         header.ShouldBeNull();
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(body!);
+        payload!["processFingerprint"]!.GetValue<string>().ShouldBe("deskab12:412:1764400000");
+        payload["priorSessionId"]!.GetValue<Guid>().ShouldBe(priorId);
     }
 
     [Fact]
@@ -58,7 +68,7 @@ public sealed class SessionLifecycleTests : IDisposable
         var lifecycle = new AgentSessionLifecycle(http);
 
         await Should.ThrowAsync<HttpRequestException>(() =>
-            lifecycle.RegisterAsync("Dan", "qwen", null, CancellationToken.None));
+            lifecycle.RegisterAsync("Dan", "qwen", null, null, CancellationToken.None));
     }
 
     [Fact]

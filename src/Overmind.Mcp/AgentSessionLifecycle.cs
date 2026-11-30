@@ -9,9 +9,11 @@ public sealed class AgentSessionLifecycle(HttpClient http)
     public const string SessionsPath = "/api/agent/sessions";
     public static readonly TimeSpan EndTimeout = TimeSpan.FromSeconds(3);
 
-    public async Task<Guid> RegisterAsync(string alias, string vendor, Guid? priorSessionId, CancellationToken ct)
+    public async Task<Guid> RegisterAsync(
+        string alias, string vendor, Guid? priorSessionId, string? fingerprint, CancellationToken ct)
     {
-        var response = await http.PostAsJsonAsync(SessionsPath, new { alias, vendor, priorSessionId }, ct);
+        var response = await http.PostAsJsonAsync(
+            SessionsPath, new { alias, vendor, priorSessionId, processFingerprint = fingerprint }, ct);
         response.EnsureSuccessStatusCode();
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);

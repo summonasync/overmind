@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
+using Overmind.Core;
 using Overmind.Host.Api;
 using Shouldly;
 using Xunit;
@@ -178,12 +179,41 @@ public sealed class AgentSessionRegistrationApiTests : IDisposable
         vendor.ShouldBe("unknown");
     }
 
+    [Fact]
+    public async Task Register_ConcurrentLegacyAdoption_ExactlyOneRuntimeWinsTheRow()
+    {
+        // The fingerprint CAS under load: two first-adopters of one legacy row race — the loser
+        // must mint fresh, never overwrite the winner's stamp (review-02 W1, F2 shape).
+        var priorId = await SeedSessionAsync("danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40));
+        var tag = AgentSession.MachineTag(Environment.MachineName);
+
+        var firstTask = RegisterAsync("agent", "unknown", priorId, $"{tag}:400001:1764400000");
+        var secondTask = RegisterAsync("agent", "unknown", priorId, $"{tag}:400002:1764400000");
+        var first = await firstTask;
+        var second = await secondTask;
+
+        var resumed = new[] { first.Id, second.Id }.Count(id => id == priorId);
+        resumed.ShouldBe(1);
+        // one wins priorId, the loser mints a fresh row → 2 total rows.
+        (await ScalarCountAsync("SELECT COUNT(*) FROM AgentSessions")).ShouldBe(2);
+        var winnerFp = await ScalarAsync(
+            $"SELECT ProcessFingerprint FROM AgentSessions WHERE Id = '{priorId.ToString().ToUpperInvariant()}'");
+        (winnerFp!.EndsWith(":400001:1764400000", StringComparison.Ordinal) ||
+         winnerFp.EndsWith(":400002:1764400000", StringComparison.Ordinal)).ShouldBeTrue();
+    }
+
     private async Task<(Guid Id, string Alias, string Vendor)> RegisterAsync(
         string alias, string vendor, Guid? priorSessionId)
     {
+        return await RegisterAsync(alias, vendor, priorSessionId, null);
+    }
+
+    private async Task<(Guid Id, string Alias, string Vendor)> RegisterAsync(
+        string alias, string vendor, Guid? priorSessionId, string? processFingerprint)
+    {
         var response = await _client.PostAsJsonAsync(
             "/api/agent/sessions",
-            new { Alias = alias, Vendor = vendor, PriorSessionId = priorSessionId },
+            new { Alias = alias, Vendor = vendor, PriorSessionId = priorSessionId, ProcessFingerprint = processFingerprint },
             JsonOptions);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -194,18 +224,115 @@ public sealed class AgentSessionRegistrationApiTests : IDisposable
             body.GetProperty("vendor").GetString()!);
     }
 
+    [Fact]
+    public async Task Register_FingerprintMatch_ResumesTheRow()
+    {
+        var fingerprint = SelfFingerprint();
+        var priorId = await SeedSessionAsync(
+            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40), fingerprint: fingerprint);
+
+        var (id, alias, _) = await RegisterAsync("agent", "unknown", priorId, fingerprint);
+
+        id.ShouldBe(priorId);
+        alias.ShouldBe("danny-lee");
+    }
+
+    [Fact]
+    public async Task Register_FingerprintMismatchOnFingerprintedRow_MintsFresh()
+    {
+        var priorId = await SeedSessionAsync(
+            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40), fingerprint: SelfFingerprint());
+
+        var (id, alias, _) = await RegisterAsync(
+            "agent", "unknown", priorId, $"{AgentSession.MachineTag(Environment.MachineName)}:999998:1764400000");
+
+        id.ShouldNotBe(priorId);
+        alias.ShouldBe("agent");
+    }
+
+    [Fact]
+    public async Task Register_FingerprintMismatchOnDeadFingerprintedRow_MintsFreshNeverResumes()
+    {
+        var priorId = await SeedSessionAsync(
+            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40),
+            fingerprint: $"{AgentSession.MachineTag(Environment.MachineName)}:999997:1764400000");
+
+        var (id, _, _) = await RegisterAsync("agent", "unknown", priorId, SelfFingerprint());
+
+        id.ShouldNotBe(priorId);
+        var (_, endedAt) = await ReadLivenessAsync(priorId);
+        endedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Register_LegacyNullFingerprintRow_AdoptsAndStamps()
+    {
+        var priorId = await SeedSessionAsync("danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40));
+        var fingerprint = SelfFingerprint();
+
+        var (id, alias, _) = await RegisterAsync("agent", "unknown", priorId, fingerprint);
+
+        id.ShouldBe(priorId);
+        alias.ShouldBe("danny-lee");
+        (await ScalarAsync(
+            $"SELECT ProcessFingerprint FROM AgentSessions WHERE Id = '{priorId.ToString().ToUpperInvariant()}'"))
+            .ShouldBe(fingerprint);
+    }
+
+    [Fact]
+    public async Task Register_FingerprintMatch_ClearsDeadStamp()
+    {
+        var fingerprint = SelfFingerprint();
+        var priorId = await SeedSessionAsync(
+            "danny-lee", "claude", lastSeenAgo: TimeSpan.FromMinutes(40), fingerprint: fingerprint);
+        await ExecuteAsync($"""
+            UPDATE AgentSessions SET HolderDeadAt = '2026-11-29 10:00:00'
+            WHERE Id = '{priorId.ToString().ToUpperInvariant()}'
+            """);
+
+        var (id, _, _) = await RegisterAsync("agent", "unknown", priorId, fingerprint);
+
+        id.ShouldBe(priorId);
+        (await ScalarAsync(
+            $"SELECT HolderDeadAt FROM AgentSessions WHERE Id = '{id.ToString().ToUpperInvariant()}'"))
+            .ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Register_MintedRow_KeepsItsFingerprint()
+    {
+        var fingerprint = SelfFingerprint();
+
+        var (id, _, _) = await RegisterAsync("obiwan", "claude", null, fingerprint);
+
+        (await ScalarAsync($"SELECT ProcessFingerprint FROM AgentSessions WHERE Id = '{id.ToString().ToUpperInvariant()}'"))
+            .ShouldBe(fingerprint);
+    }
+
+    private static string SelfFingerprint() =>
+        $"{AgentSession.MachineTag(Environment.MachineName)}:{Environment.ProcessId}:" +
+        $"{new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).ToUnixTimeSeconds()}";
+
     private async Task<Guid> SeedSessionAsync(
-        string alias, string vendor, TimeSpan lastSeenAgo, TimeSpan? endedAgo = null)
+        string alias, string vendor, TimeSpan lastSeenAgo, TimeSpan? endedAgo = null, string? fingerprint = null)
     {
         var id = Guid.NewGuid();
         var startedAt = DateTime.UtcNow.AddMinutes(-30);
         await ExecuteAsync($"""
-            INSERT INTO AgentSessions (Id, Alias, Vendor, StartedAt, LastSeenAt, EndedAt)
+            INSERT INTO AgentSessions (Id, Alias, Vendor, StartedAt, LastSeenAt, EndedAt, ProcessFingerprint)
             VALUES ('{id.ToString().ToUpperInvariant()}', '{alias}', '{vendor}',
                     '{startedAt:yyyy-MM-dd HH:mm:ss}', '{DateTime.UtcNow - lastSeenAgo:yyyy-MM-dd HH:mm:ss}',
-                    {FormatEnded(endedAgo)})
+                    {FormatEnded(endedAgo)}, {(fingerprint is null ? "NULL" : $"'{fingerprint}'")})
             """);
         return id;
+    }
+
+    private async Task<string?> ScalarAsync(string sql)
+    {
+        using var command = _db.CreateCommand();
+        command.CommandText = sql;
+        var result = await command.ExecuteScalarAsync();
+        return result is null or DBNull ? null : Convert.ToString(result);
     }
 
     private static string FormatEnded(TimeSpan? ago) =>
