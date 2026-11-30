@@ -2,6 +2,7 @@
 
 import { Shirt } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { estimateSizeTone } from "@/shared/lib/estimate-display";
 import { NO_ESTIMATE_LABEL, estimateView } from "@/features/planning/lib/estimate-format";
 import type { EstimateDisplayMode, EstimateFields } from "@/features/planning/types";
 
@@ -34,7 +35,9 @@ export function EstimateChip({ estimate, display, className, suffix }: EstimateC
     );
   }
 
-  const printed = [view.size, view.hours].filter((part): part is string => part !== null);
+  // The letter and its shirt carry the size's own hue; the hours keep the chip's primary ink, so an
+  // hours-only chip renders exactly as it did before the scale existed.
+  const tone = estimateSizeTone(view.size);
 
   return (
     <span
@@ -43,8 +46,16 @@ export function EstimateChip({ estimate, display, className, suffix }: EstimateC
       data-estimate="set"
       data-band={view.spread ?? "flat"}
     >
-      {view.size !== null ? <Shirt size={11} aria-hidden /> : null}
-      {printed.join(" ")}
+      {view.size !== null ? (
+        <span
+          className={cn("inline-flex items-center gap-1", tone === null ? undefined : tone.ink)}
+          data-size={view.size}
+        >
+          <Shirt size={11} aria-hidden />
+          {view.size}
+        </span>
+      ) : null}
+      {view.hours !== null ? <span>{view.hours}</span> : null}
       {suffix}
       <span className="sr-only">{view.spread !== null ? `band ${view.spread}` : "estimate"}</span>
     </span>

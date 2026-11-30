@@ -3,6 +3,7 @@
 import { useId, useRef } from "react";
 import { Shirt } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { estimateSizeTone } from "@/shared/lib/estimate-display";
 import { ESTIMATE_SIZES, type EstimateSize } from "@/features/planning/types";
 
 interface EstimateSizeBandProps {
@@ -13,10 +14,11 @@ interface EstimateSizeBandProps {
 }
 
 /**
- * The size as a band the owner pokes, not a combobox he opens: S · M · L · XL, one lit, and the lit
- * one gives up when clicked again — that re-click is the only way back to no size, which a radio
- * group normally refuses. Tones are the board fast-chip pair, nothing new; the keyboard is the
- * roving pattern from shared/ui/tabs — arrows wrap, Home and End jump, one tab stop in the group.
+ * The size as a band the owner pokes, not a combobox he opens: XS · S · M · L · XL, one lit, and the
+ * lit one gives up when clicked again — that re-click is the only way back to no size, which a radio
+ * group normally refuses. An idle shirt wears the board fast-chip neutral pair, a lit one wears its
+ * own hue from the shared size scale; the keyboard is the roving pattern from shared/ui/tabs —
+ * arrows wrap, Home and End jump, one tab stop in the group.
  */
 export function EstimateSizeBand({ label, id, value, onChange }: EstimateSizeBandProps) {
   const nodes = useRef(new Map<EstimateSize, HTMLButtonElement>());
@@ -35,6 +37,7 @@ export function EstimateSizeBand({ label, id, value, onChange }: EstimateSizeBan
       >
         {ESTIMATE_SIZES.map((size) => {
           const active = value === size;
+          const tone = estimateSizeTone(size);
           return (
             <button
               key={size}
@@ -62,8 +65,8 @@ export function EstimateSizeBand({ label, id, value, onChange }: EstimateSizeBan
               className={cn(
                 "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-                active
-                  ? "border-primary bg-primary/10 text-primary"
+                active && tone !== null
+                  ? tone.active
                   : "border-border text-muted hover:border-border-strong hover:text-foreground",
               )}
             >

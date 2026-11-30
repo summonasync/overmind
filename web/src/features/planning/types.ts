@@ -70,11 +70,12 @@ export interface PlanningLaneHolder {
   claimState: PlanningClaimState;
 }
 
-export type EstimateSize = "S" | "M" | "L" | "XL";
+export type EstimateSize = "XS" | "S" | "M" | "L" | "XL";
 
 export type EstimateBandBasis = "unestimated" | "hours" | "bucketCell" | "sizeTable";
 
-export const ESTIMATE_SIZES: readonly EstimateSize[] = ["S", "M", "L", "XL"];
+/** Mirrors EstimateVocabulary.Sizes on the server, same order — XS joined with feature 282. */
+export const ESTIMATE_SIZES: readonly EstimateSize[] = ["XS", "S", "M", "L", "XL"];
 
 /** The closed augur bucket vocabulary the server accepts (feature 275 R2). */
 export const ESTIMATE_BUCKETS: readonly string[] = [

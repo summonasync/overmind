@@ -508,29 +508,38 @@ const renderBand = (value: string | null) =>
     }),
   );
 
-test("the band is a radiogroup of exactly four shirts with one tab stop", () => {
+test("the band is a radiogroup of exactly five shirts with one tab stop", () => {
   const html = renderBand("M");
   assert.equal(count(html, 'role="radiogroup"'), 1, html.slice(0, 240));
-  assert.equal(count(html, 'role="radio"'), 4, "S, M, L and XL, nothing else");
-  assert.equal(count(html, "<svg"), 4, "every shirt carries the icon");
-  assert.equal(count(html, "<button"), 4, "buttons, so Enter and Space activate natively");
-  assert.equal(count(html, 'type="button"'), 4, "never a form submit");
+  assert.equal(count(html, 'role="radio"'), 5, "XS, S, M, L and XL, nothing else");
+  assert.equal(count(html, "<svg"), 5, "every shirt carries the icon");
+  assert.equal(count(html, "<button"), 5, "buttons, so Enter and Space activate natively");
+  assert.equal(count(html, 'type="button"'), 5, "never a form submit");
   assert.equal(count(html, 'aria-checked="true"'), 1, "one lit shirt at most");
   assert.equal(count(html, 'tabindex="0"'), 1, "roving tab stop, the rest reach only by arrow");
   assert.match(html, /aria-labelledby="[^"]+"/, "the group reads its own label");
   assert.ok(html.includes(">M<"), "the letters render for the eye, the icon for the shape");
 
+  const buttons = html.split('role="radio"').slice(1);
+  assert.equal(buttons.length, 5, "five radios in the markup");
+  assert.ok(buttons[2].includes('tabindex="0"'), "the lit shirt (M, third) carries the tab stop");
+  assert.ok(buttons[0].includes('tabindex="-1"') && buttons[4].includes('tabindex="-1"'));
+
   const empty = renderBand(null);
   assert.equal(count(empty, 'aria-checked="true"'), 0, "an unset band lights nothing");
-  assert.equal(count(empty, 'tabindex="0"'), 1, "and still answers to Tab through the first shirt");
+  assert.equal(count(empty, 'tabindex="0"'), 1, "and still answers to Tab through one shirt");
+  assert.ok(
+    empty.split('role="radio"').slice(1)[0].includes('tabindex="0"'),
+    "with nothing picked the stop sits on XS, the head of the scale",
+  );
 });
 
-test("the band borrows the board chip tones and never reaches for a danger color", () => {
+test("the idle band button is the board chip pair, and no size ever wears the alert red", () => {
   const html = renderBand("L");
   const chip = source("../src/features/planning/components/board-filter-chip.tsx");
-  assert.ok(chip.includes("border-primary bg-primary/10 text-primary"), "the chip pair the band copies");
-  assert.ok(html.includes("border-primary bg-primary/10 text-primary"), "active tone is the chip's own");
-  assert.ok(html.includes("border-border text-muted hover:border-border-strong hover:text-foreground"));
+  const idle = "border-border text-muted hover:border-border-strong hover:text-foreground";
+  assert.ok(chip.includes(idle), "the pair the band copies for everything unlit");
+  assert.equal(count(html, idle), 4, "four unlit shirts, one lit");
   assert.ok(!html.includes("danger"), "a size is never an alarm");
 });
 
@@ -542,11 +551,12 @@ test("clicking the lit shirt empties the band, clicking another moves the light"
 });
 
 test("arrows wrap the band, Home and End jump, any other key leaves the group alone", () => {
-  assert.equal(sizeBandStep("XL", "ArrowRight"), "S", "the band wraps forward");
-  assert.equal(sizeBandStep("S", "ArrowLeft"), "XL", "and backward");
+  assert.equal(sizeBandStep("XL", "ArrowRight"), "XS", "the band wraps forward onto the new head");
+  assert.equal(sizeBandStep("XS", "ArrowLeft"), "XL", "and backward");
+  assert.equal(sizeBandStep("S", "ArrowLeft"), "XS", "XS sits ahead of S now");
   assert.equal(sizeBandStep("S", "ArrowDown"), "M");
   assert.equal(sizeBandStep("M", "ArrowUp"), "S");
-  assert.equal(sizeBandStep("M", "Home"), "S");
+  assert.equal(sizeBandStep("M", "Home"), "XS");
   assert.equal(sizeBandStep("M", "End"), "XL");
   assert.equal(sizeBandStep("S", "Tab"), null, "Tab must still leave the form");
   assert.equal(sizeBandStep("S", "Enter"), null, "Enter belongs to the button, not the step math");

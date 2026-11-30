@@ -33,6 +33,7 @@ import {
   usePlanningMutations,
 } from "@/features/planning/lib/use-planning";
 import { estimateFormUpdate } from "@/features/planning/lib/estimate-write";
+import { EstimateSizeScale } from "@/features/planning/components/estimate-size-scale";
 import {
   DEFAULT_ESTIMATE_DISPLAY,
   type EstimateDisplayMode,
@@ -182,8 +183,10 @@ export function FeatureWorkspace({
         <PageBackLink href={boardHref} label="Dashboard" />
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{feature.title}</h1>
-          <p className="mt-1 text-sm text-muted">
-            {feature.slug} · updated {formatRelativeTime(feature.updatedAt)}
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted">
+            <span>{feature.slug}</span>
+            <EstimateSizeScale size={feature.estimateSize} display={estimateDisplay} />
+            <span>· updated {formatRelativeTime(feature.updatedAt)}</span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
