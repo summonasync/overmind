@@ -9,6 +9,7 @@ import { MarkdownEditor } from "@/shared/ui/markdown-editor";
 import { Select } from "@/shared/ui/select";
 import { slugPreview } from "@/features/planning/lib/slug-preview";
 import { formatEstimatedAt } from "@/features/planning/lib/estimate-format";
+import { EstimateSizeBand } from "@/features/planning/components/estimate-size-band";
 import { DEFAULT_ESTIMATE_DISPLAY, type EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import { ESTIMATE_BUCKETS, ESTIMATE_SIZES, FEATURE_PRIORITIES } from "@/features/planning/types";
 import type {
@@ -64,6 +65,8 @@ export function FeatureForm({
 
   const preview = slugPreview({ title, slug, takenSlugs });
   const estimatedOn = formatEstimatedAt(initial?.estimatedAt);
+  // The band speaks only the four legal shirts; a stored size outside them reads as nothing picked.
+  const bandSize = (ESTIMATE_SIZES as readonly string[]).includes(size) ? (size as EstimateSize) : null;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -171,23 +174,15 @@ export function FeatureForm({
                 }}
               />
             </Field>
-            <Field label="Size" htmlFor="feature-estimate-size">
-              <Select
-                id="feature-estimate-size"
-                value={size}
-                onChange={(event) => {
-                  setSize(event.target.value);
-                  setEstimateTouched(true);
-                }}
-              >
-                <option value="">unset</option>
-                {ESTIMATE_SIZES.map((candidate) => (
-                  <option key={candidate} value={candidate}>
-                    {candidate}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <EstimateSizeBand
+              id="feature-estimate-size"
+              label="Size"
+              value={bandSize}
+              onChange={(next) => {
+                setSize(next ?? "");
+                setEstimateTouched(true);
+              }}
+            />
             <Field label="Bucket" htmlFor="feature-estimate-bucket">
               <Select
                 id="feature-estimate-bucket"
@@ -208,7 +203,8 @@ export function FeatureForm({
           </div>
           <p className="text-xs text-muted">
             Hours win the arithmetic; a size alone resolves through the global size table, and a
-            bucket narrows it to one cell. Blank clears the field on save.
+            bucket narrows it to one cell. Blank clears the field on save. The size band lights one
+            shirt — clicking the lit one unsets the size.
           </p>
         </div>
       ) : null}
