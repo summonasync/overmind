@@ -183,7 +183,7 @@ export function FeatureWorkspace({
         <PageBackLink href={boardHref} label="Dashboard" />
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{feature.title}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted">
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>{feature.slug}</span>
             <EstimateSizeScale size={feature.estimateSize} display={estimateDisplay} />
             <span>· updated {formatRelativeTime(feature.updatedAt)}</span>

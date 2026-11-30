@@ -137,10 +137,14 @@ test("the view-only scale prints the whole ladder with the active shirt lit", ()
   assert.ok(html.includes('class="text-success"'), "S is the lit one");
   assert.equal(count(html, "text-muted/50"), 4, "the other four sit out muted");
   assert.ok(html.includes(">size S<"), "screen readers get the answer, not five letters");
+  assert.ok(html.includes("rounded-md border px-2 py-0.5"), "framed like the neighbouring chips");
+  assert.ok(html.includes("border-success"), "and the frame wears the active size hue");
 
   const unset = renderToStaticMarkup(React.createElement(EstimateSizeScale, { size: null, display: "both" }));
   assert.ok(unset.includes(">no size set<"), "an unestimated feature says so plainly");
   assert.ok(!/text-(agent|info|success|warning|danger)/.test(unset), "and wears no hue");
+  assert.ok(unset.includes("border-border/50"), "no size means the neutral hairline");
+  assert.ok(!/border-(info|success|primary|agent|warning)/.test(unset), "an unset scale borrows no hue");
 
   assert.equal(
     renderToStaticMarkup(React.createElement(EstimateSizeScale, { size: "M", display: "hours" })),
@@ -154,11 +158,25 @@ test("the view-only scale prints the whole ladder with the active shirt lit", ()
   );
 });
 
-test("the slug row of the feature page carries the scale", () => {
+test("the slug row of the feature page carries the scale with air around it", () => {
   const workspace = source("../src/features/planning/components/feature-workspace.tsx");
   assert.ok(workspace.includes("<EstimateSizeScale"), "the band state shows on the view page");
   assert.ok(workspace.includes("size={feature.estimateSize}"), "from the projected key only");
   assert.ok(workspace.includes("display={estimateDisplay}"), "under the project display mode");
+
+  const row = /<p className="([^"]+)">\s*\n\s*<span>\{feature\.slug\}<\/span>/.exec(workspace);
+  assert.ok(row, "the slug row was found as expected");
+  assert.ok(row[1].includes("gap-2"), `the ladder must not hug the slug, the row carries "${row[1]}"`);
+  assert.ok(!row[1].includes("gap-1 "), "gap-1 is what made them touch in the first place");
+});
+
+test("a padded or lowercase projection lights the same shirt the frame names", () => {
+  // estimateSize is typed string on the projection; the accessor trims and upper-cases like the
+  // server, so the lit letter has to follow the same normalization or the frame and the letter lie.
+  const html = renderToStaticMarkup(React.createElement(EstimateSizeScale, { size: " l ", display: "both" }));
+  assert.ok(html.includes("border-agent"), "the frame reads the normalized size");
+  assert.ok(html.includes(">size L<"), "and the reader label is the upper-case letter");
+  assert.equal(count(html, "text-muted/50"), 4, "exactly one shirt lit, no split between frame and letter");
 });
 
 test("the hues live in one table: no size consumer spells a tone class itself", () => {

@@ -27,6 +27,8 @@ export interface EstimateSizeTone {
   ink: string;
   /** The band's lit button: the board chip shape painted in the size's own hue. */
   active: string;
+  /** Edge only: the frame the feature-page scale wears around its ladder. */
+  frame: string;
 }
 
 /**
@@ -38,11 +40,11 @@ export interface EstimateSizeTone {
  * test in estimate-size-color keeps ESTIMATE_SIZES and this table the same length and order.
  */
 const SIZE_TONES: Record<string, EstimateSizeTone> = {
-  XS: { ink: "text-info", active: "border-info bg-info/10 text-info" },
-  S: { ink: "text-success", active: "border-success bg-success/10 text-success" },
-  M: { ink: "text-primary", active: "border-primary bg-primary/10 text-primary" },
-  L: { ink: "text-agent", active: "border-agent bg-agent/10 text-agent" },
-  XL: { ink: "text-warning", active: "border-warning bg-warning/10 text-warning" },
+  XS: { ink: "text-info", active: "border-info bg-info/10 text-info", frame: "border-info" },
+  S: { ink: "text-success", active: "border-success bg-success/10 text-success", frame: "border-success" },
+  M: { ink: "text-primary", active: "border-primary bg-primary/10 text-primary", frame: "border-primary" },
+  L: { ink: "text-agent", active: "border-agent bg-agent/10 text-agent", frame: "border-agent" },
+  XL: { ink: "text-warning", active: "border-warning bg-warning/10 text-warning", frame: "border-warning" },
 };
 
 export const ESTIMATE_SIZE_TONE_KEYS: readonly string[] = Object.keys(SIZE_TONES);
