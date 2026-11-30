@@ -1,3 +1,7 @@
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
+
+export type { EstimateDisplayMode };
+
 export type PlanningFeatureStatus = "draft" | "ready" | "inProgress" | "review" | "done";
 
 export type PlanningFeaturePriority = "p0" | "p1" | "p2" | "p3";
@@ -66,6 +70,53 @@ export interface PlanningLaneHolder {
   claimState: PlanningClaimState;
 }
 
+export type EstimateSize = "S" | "M" | "L" | "XL";
+
+export type EstimateBandBasis = "unestimated" | "hours" | "bucketCell" | "sizeTable";
+
+export const ESTIMATE_SIZES: readonly EstimateSize[] = ["S", "M", "L", "XL"];
+
+/** The closed augur bucket vocabulary the server accepts (feature 275 R2). */
+export const ESTIMATE_BUCKETS: readonly string[] = [
+  "crud",
+  "ui-std",
+  "ui-custom",
+  "integration",
+  "domain",
+  "migration",
+  "infra",
+  "security",
+  "ba-workshop",
+  "ba-docs",
+  "qa-design",
+  "qa-auto",
+  "qa-manual",
+  "qa-regression",
+  "pm",
+];
+
+/** Resolved server-side by EstimateResolver; the UI renders it and never recomputes. */
+export interface EstimateBand {
+  min: number | null;
+  max: number | null;
+  typical: number | null;
+  basis: EstimateBandBasis;
+}
+
+/**
+ * The six additive projection keys, spelled out once here for readers and generic consumers.
+ * Each response interface repeats the declarations instead of extending this one: the server
+ * records declare them per contract too, and the lane pins read a plain `export interface X {`.
+ */
+export interface EstimateFields {
+  estimateHours?: number | null;
+  estimateSize?: EstimateSize | string | null;
+  estimateBucket?: string | null;
+  estimatedAt?: string | null;
+  estimatedBy?: string | null;
+  estimateBand?: EstimateBand | null;
+}
+
 export interface PlanningFeatureBoardItem {
   slug: string;
   title: string;
@@ -89,6 +140,12 @@ export interface PlanningFeatureBoardItem {
   claimedByHuman: boolean;
   lane?: string | null;
   laneHolder?: PlanningLaneHolder | null;
+  estimateHours?: number | null;
+  estimateSize?: EstimateSize | string | null;
+  estimateBucket?: string | null;
+  estimatedAt?: string | null;
+  estimatedBy?: string | null;
+  estimateBand?: EstimateBand | null;
 }
 
 export interface ReorderPlanningQueueValues {
@@ -144,6 +201,12 @@ export interface PlanningArtifactResponse {
   log: PlanningLogLine[];
   blocked?: boolean;
   blockedBy?: number[];
+  estimateHours?: number | null;
+  estimateSize?: EstimateSize | string | null;
+  estimateBucket?: string | null;
+  estimatedAt?: string | null;
+  estimatedBy?: string | null;
+  estimateBand?: EstimateBand | null;
 }
 
 export interface PlanningFeatureResponse {
@@ -164,6 +227,12 @@ export interface PlanningFeatureResponse {
   claimedAt: string | null;
   claimState: PlanningClaimState | null;
   claimedByHuman: boolean;
+  estimateHours?: number | null;
+  estimateSize?: EstimateSize | string | null;
+  estimateBucket?: string | null;
+  estimatedAt?: string | null;
+  estimatedBy?: string | null;
+  estimateBand?: EstimateBand | null;
 }
 
 export interface PlanningFeatureClaimResponse {
@@ -207,11 +276,23 @@ export interface PlanningMaterializationReport {
   warnings: string[];
 }
 
-export interface PlanningFeatureFormValues {
+export interface PlanningFeatureFormValues extends EstimateWriteValues {
   slug: string;
   title: string;
   body: string;
   priority: PlanningFeaturePriority;
+}
+
+/**
+ * The write half of the estimate door. `setEstimate` scopes the clear semantics — the wire cannot
+ * tell an absent key from an explicit null, so a form that touched any estimate input must send the
+ * flag together with the whole triple, nulls included.
+ */
+export interface EstimateWriteValues {
+  setEstimate?: boolean;
+  estimateHours?: number | null;
+  estimateSize?: EstimateSize | null;
+  estimateBucket?: string | null;
 }
 
 export interface UpdatePlanningFeatureValues {
@@ -220,6 +301,10 @@ export interface UpdatePlanningFeatureValues {
   status?: PlanningFeatureStatus;
   priority?: PlanningFeaturePriority;
   lane?: string;
+  setEstimate?: boolean;
+  estimateHours?: number | null;
+  estimateSize?: EstimateSize | null;
+  estimateBucket?: string | null;
 }
 
 export interface CreatePlanningArtifactValues {

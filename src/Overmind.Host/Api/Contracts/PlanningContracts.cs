@@ -1,7 +1,16 @@
 using System.Text.Json.Serialization;
 using Overmind.Core;
+using Overmind.Core.Planning;
 
 namespace Overmind.Host.Api.Contracts;
+
+// The resolved band rides next to the raw estimate columns; keys are omitted on rows without an
+// estimate, so unestimated payloads stay byte-for-byte what they were before feature 275.
+public sealed record EstimateBandEntry(
+    double? Min,
+    double? Max,
+    double? Typical,
+    EstimateBandBasis Basis);
 
 public sealed record PlanningFeatureBoardItem(
     string Slug,
@@ -28,7 +37,13 @@ public sealed record PlanningFeatureBoardItem(
     int OpenDirectiveCount,
     string? Lane = null,
     LaneHolderResponse? LaneHolder = null,
-    PotentialOverlap[]? PotentialOverlaps = null);
+    PotentialOverlap[]? PotentialOverlaps = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record PlanningQueueItem(
     string Slug,
@@ -63,7 +78,13 @@ public sealed record PlanningQueueItem(
     DateTime? LastAttemptAt = null,
     DateTime? LastSuccessAt = null,
     bool Stale = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int IndependentTasks = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int IndependentTasks = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record PlanningTaskCounts(int Todo, int InProgress, int Review, int Done, int Blocked);
 
@@ -85,15 +106,24 @@ public sealed record PlanningQueueMoveRequest(string? Move, int? Position);
 
 public sealed record PlanningQueueReorderRequest(string Priority, string[] Slugs);
 
-public sealed record CreatePlanningFeatureRequest(string? Slug, string Title, string? Body, string? Priority = null);
+public sealed record CreatePlanningFeatureRequest(
+    string? Slug, string Title, string? Body, string? Priority = null,
+    bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
+    string? EstimateBucket = null, string? EstimatedBy = null);
 
+// SetEstimate replaces the whole triple: System.Text.Json cannot tell an absent key from an
+// explicit null, so clearing is scoped to the flag — under it a null member clears that field.
 public sealed record UpdatePlanningFeatureRequest(
     string? Title, string? Body, PlanningFeatureStatus? Status, string? Priority = null, string? Lane = null,
-    string[]? CodeSurfaces = null);
+    string[]? CodeSurfaces = null,
+    bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
+    string? EstimateBucket = null, string? EstimatedBy = null);
 
 public sealed record UpdatePlanningFeatureByAgentRequest(
     string? Title, string? Body, string? Priority, string LogNote, string? Lane = null,
-    string[]? CodeSurfaces = null);
+    string[]? CodeSurfaces = null,
+    bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
+    string? EstimateBucket = null, string? EstimatedBy = null);
 
 public sealed record SetPlanningFeaturePriorityRequest(string Priority);
 
@@ -201,7 +231,13 @@ public sealed record PlanningFeatureResponse(
     string[]? CodeSurfaces = null,
     PotentialOverlap[]? PotentialOverlaps = null,
     OpenDirectiveResponse[]? OpenDirectives = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? MissingSections = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? MissingSections = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record OpenDirectiveResponse(
     Guid Id,
@@ -249,7 +285,13 @@ public sealed record PlanningFeatureRosterResponse(
     string? Lane = null,
     string[]? CodeSurfaces = null,
     PotentialOverlap[]? PotentialOverlaps = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? MissingSections = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? MissingSections = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record AddPlanningFeatureDependencyRequest(string BlockedBy);
 
@@ -273,13 +315,23 @@ public sealed record CreatePlanningArtifactRequest(
     string? Source = null,
     IReadOnlyList<int>? BlockedBy = null,
     bool DryRun = false,
-    bool? Independent = null);
+    bool? Independent = null,
+    bool SetEstimate = false,
+    double? EstimateHours = null,
+    string? EstimateSize = null,
+    string? EstimateBucket = null,
+    string? EstimatedBy = null);
 
 public sealed record UpdatePlanningArtifactRequest(
     string Body,
     string? LogNote,
     string? Brief = null,
-    string? Source = null);
+    string? Source = null,
+    bool SetEstimate = false,
+    double? EstimateHours = null,
+    string? EstimateSize = null,
+    string? EstimateBucket = null,
+    string? EstimatedBy = null);
 
 public sealed record PlanningTaskUpsertRequest(
     string Body,
@@ -288,7 +340,12 @@ public sealed record PlanningTaskUpsertRequest(
     string? LogNote = null,
     string? Brief = null,
     IReadOnlyList<int>? BlockedBy = null,
-    bool? Independent = null);
+    bool? Independent = null,
+    bool SetEstimate = false,
+    double? EstimateHours = null,
+    string? EstimateSize = null,
+    string? EstimateBucket = null,
+    string? EstimatedBy = null);
 
 public sealed record CreatePlanningTasksRequest(
     PlanningTaskUpsertRequest[] Tasks, string? Source = null, bool DryRun = false);
@@ -334,7 +391,13 @@ public sealed record PlanningFeatureAgentUpdateResponse(
     int Version,
     DateTime UpdatedAt,
     int BodyChars,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record PatchPlanningFeatureRequest(
     string Section,
@@ -423,7 +486,13 @@ public sealed record PlanningArtifactRosterItemResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Blocked = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? BlockedBy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Independent = null,
-    PlanningArtifactPointerResponse[] Pointers = null!);
+    PlanningArtifactPointerResponse[] Pointers = null!,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record PlanningArtifactResponse(
     Guid Id,
@@ -447,7 +516,13 @@ public sealed record PlanningArtifactResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? ValidationProofVoided = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ValidationProofVoidCause = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Independent = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EstimateHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateSize = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
 
 public sealed record PlanningLogLineResponse(string? Date, string Text);
 

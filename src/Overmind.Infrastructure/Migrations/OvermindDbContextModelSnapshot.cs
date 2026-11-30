@@ -637,6 +637,24 @@ namespace Overmind.Infrastructure.Migrations
                     b.Property<string>("DeletedBy")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EstimateBucket")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("EstimateHours")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("EstimateSize")
+                        .HasMaxLength(4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EstimatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EstimatedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("FeatureId")
                         .HasColumnType("TEXT");
 
@@ -782,6 +800,24 @@ namespace Overmind.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EstimateBucket")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("EstimateHours")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("EstimateSize")
+                        .HasMaxLength(4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EstimatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EstimatedBy")
+                        .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Lane")
@@ -1010,6 +1046,13 @@ namespace Overmind.Infrastructure.Migrations
                     b.Property<string>("DiskPath")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("EstimateDisplay")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("both");
 
                     b.Property<bool>("HumanDigestEnabled")
                         .ValueGeneratedOnAdd()

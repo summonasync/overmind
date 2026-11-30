@@ -18,7 +18,7 @@ function readFiltersFromLocation(): PlanningBoardFilters {
 
 const FILTER_CHANGE_EVENT = "board-filters:change";
 const BOARD_FILTERS_STORAGE_KEY = "overmind.board.filters";
-const FILTER_PARAM_NAMES = ["status", "priority", "spec", "plan", "pinned", "hidedone", "blocked", "attention"] as const;
+const FILTER_PARAM_NAMES = ["status", "priority", "spec", "plan", "pinned", "hidedone", "blocked", "attention", "noestimate", "sort"] as const;
 
 export function useBoardFilters() {
   const initialSearchParams = useSearchParams();

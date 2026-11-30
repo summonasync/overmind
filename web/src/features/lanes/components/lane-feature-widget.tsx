@@ -3,8 +3,18 @@
 import type { ReactNode, SyntheticEvent } from "react";
 import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/badge";
-import { featureStatusTone, priorityTone } from "@/features/planning";
-import type { PlanningFeaturePriority, PlanningFeatureStatus } from "@/features/planning";
+import {
+  EstimateChip,
+  featureStatusTone,
+  priorityTone,
+} from "@/features/planning";
+import type {
+  EstimateFields,
+  PlanningFeaturePriority,
+  PlanningFeatureStatus,
+} from "@/features/planning";
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
+import { DEFAULT_ESTIMATE_DISPLAY } from "@/shared/lib/estimate-display";
 import { LaneWidgetMenu } from "@/features/lanes/components/lane-widget-menu";
 import type { LaneClaimAction } from "@/features/lanes/lib/use-feature-claim";
 import type { LaneClaimState } from "@/features/lanes/types";
@@ -22,6 +32,8 @@ interface LaneFeatureWidgetProps {
   claim?: ReactNode;
   claimAlias?: string | null;
   claimState?: LaneClaimState | null;
+  estimate?: EstimateFields | null;
+  estimateDisplay?: EstimateDisplayMode;
   claimAction?: LaneClaimAction | null;
   children?: ReactNode;
 }
@@ -43,6 +55,8 @@ export function LaneFeatureWidget({
   claim,
   claimAlias,
   claimState,
+  estimate,
+  estimateDisplay = DEFAULT_ESTIMATE_DISPLAY,
   claimAction,
   children,
 }: LaneFeatureWidgetProps) {
@@ -75,6 +89,9 @@ export function LaneFeatureWidget({
         {priority !== undefined ? <Badge tone={priorityTone(priority)}>{priority}</Badge> : null}
         <Badge tone={featureStatusTone(status)}>{status}</Badge>
         {blocked ? <Badge tone="danger">blocked</Badge> : null}
+        {estimate !== undefined ? (
+          <EstimateChip estimate={estimate} display={estimateDisplay} />
+        ) : null}
         {claim !== undefined ? <span className="min-w-0 truncate">{claim}</span> : null}
         {href !== null ? (
           <LaneWidgetMenu

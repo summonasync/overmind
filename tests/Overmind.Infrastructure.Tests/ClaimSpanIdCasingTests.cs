@@ -158,8 +158,14 @@ public sealed class ClaimSpanIdCasingTests : IDisposable
 
         var claimed = PlanningFeature.Create(projectId, slug, slug, "body");
         claimed.Claim("dan", "qwen", sessionId ?? Guid.NewGuid(), DateTime.UtcNow.AddHours(-2));
-        db.PlanningFeatures.Add(claimed);
-        db.SaveChanges();
+
+        // Raw INSERT on purpose: the database is parked at a pre-estimate head, and EF's INSERT
+        // carries every mapped column — a column added after this head does not exist here yet.
+        db.Database.ExecuteSql(
+            $"""
+             INSERT INTO PlanningFeatures (Id, ProjectId, Slug, Title, Body, Status, Priority, QueuePosition, ClaimedByAlias, ClaimedByVendor, ClaimedAt, ClaimSessionId, ClaimedByHuman, Version, CreatedAt, UpdatedAt)
+             VALUES ({claimed.Id}, {claimed.ProjectId}, {claimed.Slug}, {claimed.Title}, {claimed.Body}, {(int)claimed.Status}, {(int)claimed.Priority}, {claimed.QueuePosition}, {claimed.ClaimedByAlias}, {claimed.ClaimedByVendor}, {claimed.ClaimedAt}, {claimed.ClaimSessionId}, {claimed.ClaimedByHuman}, {claimed.Version}, {claimed.CreatedAt}, {claimed.UpdatedAt})
+             """);
     }
 
     private static void CorruptSpanIdsToLowercase(OvermindDbContext db)

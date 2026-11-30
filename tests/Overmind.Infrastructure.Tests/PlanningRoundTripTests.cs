@@ -851,6 +851,153 @@ public sealed class PlanningRoundTripTests : IDisposable
             """);
     }
 
+    [Fact]
+    public async Task RoundTrip_EstimatedFeatureAndTask_SurviveMaterializeWipeAndReImport()
+    {
+        var projectId = await SeedProjectAsync();
+        DateTime featureAt, taskAt;
+        using (var ctx = _db.CreateContext())
+        {
+            var feature = PlanningFeature.Create(projectId, "010-demo", "Demo", "<goal>\nBuild the demo.\n</goal>");
+            feature.SetEstimate(40.5, "M", "crud", "danny-lee (claude)", PlanningLogSource.Ui);
+            ctx.PlanningFeatures.Add(feature);
+            await ctx.SaveChangesAsync();
+            featureAt = feature.EstimatedAt!.Value;
+        }
+
+        using (var ctx = _db.CreateContext())
+        {
+            var task = PlanningArtifact.Create(
+                await ctx.PlanningFeatures.Where(f => f.ProjectId == projectId)
+                    .Select(f => f.Id).SingleAsync(),
+                PlanningArtifactKind.Task,
+                "# Estimated task\n\n<goal>\nShip it.\n</goal>",
+                order: 1);
+            task.SetEstimate(8, "S", null, "human (ui)");
+            ctx.PlanningArtifacts.Add(task);
+            await ctx.SaveChangesAsync();
+            taskAt = task.EstimatedAt!.Value;
+        }
+
+        await SyncAsync(projectId, force: true);
+
+        var featureDoc = await File.ReadAllTextAsync(Path.Combine(BacklogDir, "010-demo", "feature.md"));
+        featureDoc.ShouldContain(
+            $"priority: p2\nestimate_hours: 40.5\nestimate_size: M\nestimate_bucket: crud\n" +
+            $"estimated_at: {featureAt:yyyy-MM-dd'T'HH:mm:ss'Z'}\nestimated_by: danny-lee (claude)\nversion: 1\n");
+
+        var taskDoc = await File.ReadAllTextAsync(Path.Combine(BacklogDir, "010-demo", "tasks", "01-estimated-task.md"));
+        taskDoc.ShouldContain(
+            $"review: light\nestimate_hours: 8\nestimate_size: S\n" +
+            $"estimated_at: {taskAt:yyyy-MM-dd'T'HH:mm:ss'Z'}\nestimated_by: human (ui)\n");
+
+        // Re-import straight off disk: the file truncated the stamp to seconds, the board row
+        // still carries sub-second ticks — the second-granularity compare must read both as equal.
+        var dryReimport = await ImportAsync(projectId);
+        dryReimport.FeaturesCreated.ShouldBe(0);
+        dryReimport.ArtifactsCreated.ShouldBe(0);
+        dryReimport.ArtifactsUpdated.ShouldBe(0);
+
+        var first = await SnapshotAsync();
+
+        using (var ctx = _db.CreateContext())
+        {
+            var feature = await ctx.PlanningFeatures
+                .Include(f => f.Artifacts)
+                .FirstAsync(f => f.ProjectId == projectId);
+            ctx.PlanningFeatures.Remove(feature);
+            await ctx.SaveChangesAsync();
+        }
+
+        var reimport = await ImportAsync(projectId);
+        reimport.FeaturesCreated.ShouldBe(1);
+        reimport.ArtifactsCreated.ShouldBe(1);
+
+        var truncated = new DateTime(
+            featureAt.Ticks - featureAt.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        var taskTruncated = new DateTime(
+            taskAt.Ticks - taskAt.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        using (var ctx = _db.CreateContext())
+        {
+            var restored = await ctx.PlanningFeatures
+                .Include(f => f.Artifacts)
+                .FirstAsync(f => f.ProjectId == projectId && f.Slug == "010-demo");
+            restored.EstimateHours.ShouldBe(40.5);
+            restored.EstimateSize.ShouldBe("M");
+            restored.EstimateBucket.ShouldBe("crud");
+            restored.EstimatedBy.ShouldBe("danny-lee (claude)");
+            restored.EstimatedAt.ShouldBe(truncated);
+
+            var task = restored.Artifacts.Single(a => a.Kind == PlanningArtifactKind.Task);
+            task.EstimateHours.ShouldBe(8);
+            task.EstimateSize.ShouldBe("S");
+            task.EstimateBucket.ShouldBeNull();
+            task.EstimatedAt.ShouldBe(taskTruncated);
+            (task.PreservedFrontmatter ?? string.Empty).ShouldNotContain("estimate");
+        }
+
+        await SyncAsync(projectId, force: true);
+        (await SnapshotAsync()).ShouldBe(first);
+
+        var stable = await ImportAsync(projectId);
+        stable.FeaturesCreated.ShouldBe(0);
+        stable.ArtifactsUpdated.ShouldBe(0);
+        stable.ArtifactsCreated.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Materialize_EstimateChangeOnTask_KeepsFileBodyByteIdentical()
+    {
+        var projectId = await SeedProjectAsync();
+        Guid taskId;
+        using (var ctx = _db.CreateContext())
+        {
+            var feature = PlanningFeature.Create(projectId, "010-demo", "Demo", "<goal>\nBuild the demo.\n</goal>");
+            ctx.PlanningFeatures.Add(feature);
+            await ctx.SaveChangesAsync();
+        }
+
+        using (var ctx = _db.CreateContext())
+        {
+            var featureId = await ctx.PlanningFeatures
+                .Where(f => f.ProjectId == projectId).Select(f => f.Id).SingleAsync();
+            var task = PlanningArtifact.Create(
+                featureId, PlanningArtifactKind.Task, "# Mutable task\n\n<goal>\nEstimate me twice.\n</goal>", order: 1);
+            task.SetEstimate(8, "S", null, "human (ui)");
+            ctx.PlanningArtifacts.Add(task);
+            await ctx.SaveChangesAsync();
+            taskId = task.Id;
+        }
+
+        await SyncAsync(projectId, force: true);
+        var taskPath = Path.Combine(BacklogDir, "010-demo", "tasks", "01-mutable-task.md");
+        var (frontBefore, bodyBefore) = SplitFrontmatter(await File.ReadAllTextAsync(taskPath));
+        frontBefore.ShouldContain("estimate_hours: 8\n");
+
+        using (var ctx = _db.CreateContext())
+        {
+            var task = await ctx.PlanningArtifacts.FirstAsync(a => a.Id == taskId);
+            task.SetEstimate(16, null, "crud", "danny-lee (claude)");
+            await ctx.SaveChangesAsync();
+        }
+
+        await SyncAsync(projectId, force: true);
+        var (frontAfter, bodyAfter) = SplitFrontmatter(await File.ReadAllTextAsync(taskPath));
+
+        bodyAfter.ShouldBe(bodyBefore);
+        frontAfter.ShouldNotBe(frontBefore);
+        frontAfter.ShouldContain("estimate_hours: 16\n");
+        frontAfter.ShouldNotContain("estimate_size:");
+        frontAfter.ShouldContain("estimate_bucket: crud\n");
+    }
+
+    private static (string Frontmatter, string Body) SplitFrontmatter(string document)
+    {
+        var start = document.IndexOf("---\n", StringComparison.Ordinal) + 4;
+        var end = document.IndexOf("\n---\n", start, StringComparison.Ordinal);
+        return (document[start..end], document[(end + 5)..]);
+    }
+
     private async Task<Guid> SeedProjectAsync()
     {
         using var ctx = _db.CreateContext();

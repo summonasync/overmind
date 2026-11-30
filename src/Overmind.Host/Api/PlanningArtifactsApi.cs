@@ -2,8 +2,10 @@ using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Overmind.Core;
+using Overmind.Core.Planning;
 using Overmind.Host.Api.Contracts;
 using Overmind.Host.Api.Mapping;
+using Overmind.Infrastructure.Configuration;
 using Overmind.Infrastructure.Persistence;
 using Overmind.Infrastructure.Planning;
 
@@ -38,9 +40,11 @@ public static class PlanningArtifactsApi
         PlanningFeatureService featureService,
         PlanningArtifactService artifactService,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         CancellationToken ct) =>
         CreateArtifactForDoor(
-            projectId, slug, request, validator, featureService, artifactService, db,
+            projectId, slug, request, validator, featureService, artifactService, db, sizes, http,
             PlanningLogSource.Ui, ct);
 
     internal static async Task<IResult> CreateArtifactForDoor(
@@ -51,6 +55,8 @@ public static class PlanningArtifactsApi
         PlanningFeatureService featureService,
         PlanningArtifactService artifactService,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         PlanningLogSource fallbackSource,
         CancellationToken ct)
     {
@@ -76,15 +82,20 @@ public static class PlanningArtifactsApi
 
         try
         {
+            var estimate = await PlanningEstimateDoor.FromWireAsync(
+                request.SetEstimate, request.EstimateHours, request.EstimateSize,
+                request.EstimateBucket, request.EstimatedBy, http, db, ct);
+
             var artifact = await artifactService.UpsertAsync(
                 feature.Id, request.Kind, request.Body, request.Order, request.Review, logNote, ct,
                 brief: brief,
                 source: PlanningDoorSource.Resolve(request.Source, fallbackSource),
                 blockedBy: request.BlockedBy,
                 dryRun: request.DryRun,
-                independent: request.Independent);
+                independent: request.Independent,
+                estimate: estimate);
 
-            var response = PlanningMapper.ToArtifactResponse(artifact);
+            var response = PlanningMapper.ToArtifactResponse(artifact, await sizes.LoadAsync(ct));
             if (request.DryRun)
             {
                 return Results.Ok(response with { DryRun = true });
@@ -109,7 +120,9 @@ public static class PlanningArtifactsApi
         IValidator<CreatePlanningTasksRequest> validator,
         PlanningArtifactService artifactService,
         TaskDependencyService taskDependencies,
+        EstimateSizeCatalog sizes,
         OvermindDbContext db,
+        HttpRequest http,
         CancellationToken ct)
     {
         var validation = await validator.ValidateAsync(request, ct);
@@ -133,6 +146,9 @@ public static class PlanningArtifactsApi
         for (var i = 0; i < request.Tasks.Length; i++)
         {
             var task = request.Tasks[i];
+            var estimate = await PlanningEstimateDoor.FromWireAsync(
+                task.SetEstimate, task.EstimateHours, task.EstimateSize,
+                task.EstimateBucket, task.EstimatedBy, http, db, ct);
             items[i] = new PlanningTaskUpsert(
                 task.Body,
                 task.Order,
@@ -140,7 +156,8 @@ public static class PlanningArtifactsApi
                 SoftCapSoften.Cap(task.LogNote, SoftCapLimits.LogLine, soft),
                 SoftCapSoften.Cap(task.Brief, PlanningArtifact.BriefMaxLength, soft),
                 task.BlockedBy,
-                task.Independent);
+                task.Independent,
+                estimate);
         }
 
         try
@@ -155,9 +172,10 @@ public static class PlanningArtifactsApi
             var blockedStates = (await taskDependencies.BlockedOrdersAsync(feature.Id, ct))
                 .ToDictionary(s => s.Order);
 
+            var table = await sizes.LoadAsync(ct);
             var artifactItems = batch.Artifacts
                 .Zip(batch.BlockedOrders)
-                .Select(pair => ToBatchItem(pair.First, blockedStates, pair.Second))
+                .Select(pair => ToBatchItem(pair.First, table, blockedStates, pair.Second))
                 .ToArray();
 
             return Results.Ok(new CreatePlanningTasksResponse(
@@ -175,15 +193,16 @@ public static class PlanningArtifactsApi
 
     private static PlanningArtifactResponse ToBatchItem(
         PlanningArtifact artifact,
+        EstimateSizeTable table,
         IReadOnlyDictionary<int, TaskBlockedState> blockedStates,
         IReadOnlyList<int> blockedOrders)
     {
-        var response = PlanningMapper.ToArtifactResponse(artifact, blockedStates);
+        var response = PlanningMapper.ToArtifactResponse(artifact, table, blockedStates);
         return response with { BlockedBy = [.. blockedOrders] };
     }
 
     internal static async Task<IResult> GetArtifact(
-        Guid id, OvermindDbContext db, CancellationToken ct)
+        Guid id, OvermindDbContext db, EstimateSizeCatalog sizes, CancellationToken ct)
     {
         var artifact = await db.PlanningArtifacts
             .Include(a => a.Versions)
@@ -194,7 +213,8 @@ public static class PlanningArtifactsApi
             return ArtifactNotFound(id);
         }
 
-        return Results.Ok(PlanningMapper.ToArtifactResponse(artifact));
+        return Results.Ok(PlanningMapper.ToArtifactResponse(
+            artifact, await sizes.LoadAsync(ct)));
     }
 
     internal static async Task<IResult> GetVersions(
@@ -245,6 +265,8 @@ public static class PlanningArtifactsApi
         IValidator<UpdatePlanningArtifactRequest> validator,
         PlanningArtifactService service,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         CancellationToken ct)
     {
         var validation = await validator.ValidateAsync(request, ct);
@@ -265,10 +287,15 @@ public static class PlanningArtifactsApi
 
         try
         {
+            var estimate = await PlanningEstimateDoor.FromWireAsync(
+                request.SetEstimate, request.EstimateHours, request.EstimateSize,
+                request.EstimateBucket, request.EstimatedBy, http, db, ct);
+
             await service.UpsertAsync(
                 artifact.FeatureId, artifact.Kind, request.Body, artifact.Order,
                 null, logNote, ct, brief: brief,
-                source: PlanningDoorSource.Resolve(request.Source, PlanningLogSource.Ui));
+                source: PlanningDoorSource.Resolve(request.Source, PlanningLogSource.Ui),
+                estimate: estimate);
         }
         catch (PlanningException ex)
         {
@@ -276,7 +303,8 @@ public static class PlanningArtifactsApi
         }
 
         await db.Entry(artifact).ReloadAsync(ct);
-        return Results.Ok(PlanningMapper.ToArtifactResponse(artifact) with { Warnings = SoftCapSoften.Merge(soft) });
+        var echo = PlanningMapper.ToArtifactResponse(artifact, await sizes.LoadAsync(ct));
+        return Results.Ok(echo with { Warnings = SoftCapSoften.Merge(soft) });
     }
 
     internal static async Task<IResult> DeleteArtifact(

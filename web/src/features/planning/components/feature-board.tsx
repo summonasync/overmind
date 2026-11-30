@@ -21,7 +21,10 @@ import {
   type DoneGateScenario,
 } from "@/features/planning/lib/done-gate";
 import { useApproveAndDone } from "@/features/planning/lib/use-approve-and-done";
-import { compareBoardItems } from "@/features/planning/lib/board-order";
+import { compareBoardItems, compareBoardItemsByEstimate } from "@/features/planning/lib/board-order";
+import { EstimateChip } from "@/features/planning/components/estimate-chip";
+import type { PlanningBoardSort } from "@/features/planning/lib/board-filters";
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import {
   cardBriefLine,
   cardClaimActive,
@@ -51,6 +54,8 @@ interface FeatureBoardProps {
   projectId: string;
   numbering: ProjectNumbering;
   features: PlanningFeatureBoardItem[];
+  estimateDisplay: EstimateDisplayMode;
+  sort?: PlanningBoardSort;
   onCreate: () => void;
   onEdit: (item: PlanningFeatureBoardItem) => void;
   onDelete: (item: PlanningFeatureBoardItem) => void;
@@ -235,6 +240,8 @@ export function FeatureBoard({
   projectId,
   numbering,
   features,
+  estimateDisplay,
+  sort = "queue",
   onCreate,
   onEdit,
   onDelete,
@@ -261,7 +268,11 @@ export function FeatureBoard({
     );
   }
 
-  const sortedFeatures = [...features].sort(compareBoardItems);
+  // Drag writes queue positions, so it only means something in the queue order.
+  const estimateOrdered = sort === "estimate";
+  const sortedFeatures = [...features].sort(
+    estimateOrdered ? compareBoardItemsByEstimate : compareBoardItems,
+  );
   const clearDrag = () => {
     setDrag(null);
     setDropTargetSlug(null);
@@ -278,7 +289,8 @@ export function FeatureBoard({
       <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
         {sortedFeatures.map((item) => {
           const taskPercent = item.taskTotal > 0 ? Math.round((item.taskDone / item.taskTotal) * 100) : 0;
-          const draggable = item.status !== "done" && !reorderQueue.isPending;
+          const draggable =
+            item.status !== "done" && !reorderQueue.isPending && !estimateOrdered;
           const isDropTarget = drag !== null && dropTargetSlug === item.slug;
           const brief = cardBriefLine(item);
           const claimLine = cardClaimLine(item);
@@ -367,6 +379,7 @@ export function FeatureBoard({
                   size="sm"
                 />
                 <Badge>v{item.version}</Badge>
+                <EstimateChip estimate={item} display={estimateDisplay} />
                 {artifactChip("spec", item.specStatus)}
                 {artifactChip("plan", item.planStatus)}
                 <FeatureClaimChip item={item} />

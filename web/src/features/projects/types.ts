@@ -1,4 +1,5 @@
 import type { FeatureNumberStyle } from "@/shared/lib/feature-number";
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 
 export interface ProjectResponse {
   id: string;
@@ -13,6 +14,7 @@ export interface ProjectResponse {
   humanDigestEnabled: boolean;
   openFeatureCount: number;
   createdAt: string;
+  estimateDisplay: EstimateDisplayMode;
   relocation?: ProjectRelocationResponse;
 }
 
@@ -52,6 +54,8 @@ export interface ProjectHumanDigestResponse {
 export interface ClaimSettingsResponse {
   claimStaleThresholdMinutes: number;
   agentNamingRules: string | null;
+  rescuePolicy: string | null;
+  estimateDisplay: EstimateDisplayMode;
 }
 
 export type DelegateApprovalsOverride = "unset" | "on" | "off";

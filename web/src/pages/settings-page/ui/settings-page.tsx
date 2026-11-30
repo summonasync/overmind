@@ -9,6 +9,7 @@ import { Zerling } from "@/shared/ui/zerling";
 import { healthKeys } from "@/features/health";
 import { GrimoireStatusTile } from "@/features/grimoire";
 import {
+  EstimateSizesSettingsSection,
   HumanDigestSettingsSection,
   ReindexButton,
   SettingsForm,
@@ -119,6 +120,8 @@ export function SettingsPage() {
         </section>
 
         <AttentionSettingsSection />
+
+        <EstimateSizesSettingsSection />
 
         <HumanDigestSettingsSection settings={settings} />
 

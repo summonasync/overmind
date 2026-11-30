@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Overmind.Core;
+using Overmind.Core.Planning;
 using Overmind.Host.Api.Contracts;
 using Overmind.Infrastructure.Planning;
 
@@ -11,11 +12,15 @@ public static class PlanningMapper
     private static readonly Regex FeatureNumberPattern = new(@"^([0-9]+[a-z]?)(?:-|$)", RegexOptions.Compiled);
 
     public static PlanningFeatureBoardItem ToBoardItem(
-        PlanningFeature feature, bool isBlocked, AgentSessionLiveness? claimState = null,
+        PlanningFeature feature, bool isBlocked, EstimateSizeTable sizes,
+        AgentSessionLiveness? claimState = null,
         LaneHolderResponse? laneHolder = null, IReadOnlyList<FeatureOverlapRow>? overlaps = null,
         int openDirectiveCount = 0)
     {
         var artifacts = feature.Artifacts;
+        var estimate = EstimateColumnsOf(
+            feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
+            feature.EstimatedAt, feature.EstimatedBy, sizes);
 
         return new PlanningFeatureBoardItem(
             feature.Slug,
@@ -48,11 +53,14 @@ public static class PlanningMapper
             openDirectiveCount,
             feature.Lane,
             laneHolder ?? LaneHolderOf(feature, claimState),
-            Overlaps(overlaps));
+            Overlaps(overlaps),
+            estimate.Hours, estimate.Size, estimate.Bucket,
+            estimate.At, estimate.By, estimate.Band);
     }
 
     public static PlanningQueueItem ToQueueItem(
         PlanningFeature feature, IReadOnlyDictionary<Guid, PlanningFeature> projectFeatures,
+        EstimateSizeTable sizes,
         AgentSessionLiveness? claimState = null, LaneHolderResponse? laneHolder = null,
         IReadOnlyList<FeatureOverlapRow>? overlaps = null,
         int openDirectiveCount = 0,
@@ -61,6 +69,9 @@ public static class PlanningMapper
     {
         var blockers = OpenBlockerSlugs(feature, projectFeatures);
         var artifacts = feature.Artifacts;
+        var estimate = EstimateColumnsOf(
+            feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
+            feature.EstimatedAt, feature.EstimatedBy, sizes);
 
         return new PlanningQueueItem(
             feature.Slug,
@@ -101,8 +112,36 @@ public static class PlanningMapper
             lag?.LastAttemptAt,
             lag?.LastSuccessAt,
             lag?.Stale ?? false,
-            IndependentTasks(artifacts));
+            IndependentTasks(artifacts),
+            estimate.Hours, estimate.Size, estimate.Bucket,
+            estimate.At, estimate.By, estimate.Band);
     }
+
+    // SQLite hands back Unspecified kind — the projection pins UTC so no client guesses a zone.
+    // Band stays null while the row carries no estimate: the resolver's unestimated shape would
+    // only be noise, and omitted keys keep those rows byte-for-byte the pre-275 payload.
+    public readonly record struct EstimateColumns(
+        double? Hours, string? Size, string? Bucket, DateTime? At, string? By, EstimateBandEntry? Band);
+
+    public static EstimateColumns EstimateColumnsOf(
+            double? hours, string? size, string? bucket, DateTime? estimatedAt, string? estimatedBy,
+            EstimateSizeTable sizes)
+    {
+        var hasEstimate = !EstimateVocabulary.IsEmpty(hours, size, bucket);
+
+        return new EstimateColumns(
+            hours,
+            size,
+            bucket,
+            estimatedAt is { } stamp ? DateTime.SpecifyKind(stamp, DateTimeKind.Utc) : null,
+            estimatedBy,
+            hasEstimate ? BandOf(EstimateResolver.Resolve(hours, size, bucket, sizes)) : null);
+    }
+
+    private static EstimateBandEntry? BandOf(EstimateBand band) =>
+        band.Basis == EstimateBandBasis.Unestimated
+            ? null
+            : new EstimateBandEntry(band.MinHours, band.MaxHours, band.TypicalHours, band.Basis);
 
     // Issuable independent work only: todo or in-progress tasks the bypass can actually serve.
     private static int IndependentTasks(IReadOnlyList<PlanningArtifact> artifacts) =>
@@ -200,7 +239,7 @@ public static class PlanningMapper
             projectFeatures.TryGetValue(link.BlockedByFeatureId, out var blocker) &&
             !FeatureDependencyEntry.IsClosed(blocker.Status));
 
-    public static WaveSnapshotResponse ToWaveSnapshotResponse(WaveSnapshotData snapshot)
+    public static WaveSnapshotResponse ToWaveSnapshotResponse(WaveSnapshotData snapshot, EstimateSizeTable sizes)
     {
         var graph = snapshot.QueueFeatures.ToDictionary(f => f.Id);
         var laneHolders = LaneHoldersByLane(snapshot.QueueFeatures, snapshot.ClaimLiveness);
@@ -212,7 +251,7 @@ public static class PlanningMapper
             [.. snapshot.CoordinationTags],
             [.. snapshot.QueueFeatures.Select(f =>
                 ToQueueItem(
-                    f, graph, snapshot.ClaimLiveness.GetValueOrDefault(f.Id),
+                    f, graph, sizes, snapshot.ClaimLiveness.GetValueOrDefault(f.Id),
                     laneHolders.GetValueOrDefault(f.Lane ?? string.Empty),
                     overlaps.GetValueOrDefault(f.Id),
                     snapshot.OpenDirectiveCounts.GetValueOrDefault(f.Id),
@@ -269,13 +308,17 @@ public static class PlanningMapper
     }
 
     public static PlanningFeatureResponse ToFeatureResponse(
-        PlanningFeature feature, FeatureDependencies dependencies,
+        PlanningFeature feature, FeatureDependencies dependencies, EstimateSizeTable sizes,
         IReadOnlyDictionary<int, TaskBlockedState>? blockedStates = null,
         AgentSessionLiveness? claimState = null,
         string[]? codeSurfaces = null,
         IReadOnlyList<FeatureOverlapRow>? overlaps = null,
         IReadOnlyList<PlanningDirective>? openDirectives = null)
     {
+        var estimate = EstimateColumnsOf(
+            feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
+            feature.EstimatedAt, feature.EstimatedBy, sizes);
+
         return new PlanningFeatureResponse(
             feature.Slug,
             feature.Title,
@@ -288,7 +331,7 @@ public static class PlanningMapper
             feature.Artifacts
                 .OrderBy(a => a.Kind)
                 .ThenBy(a => a.Order)
-                .Select(a => ToArtifactResponse(a, blockedStates))
+                .Select(a => ToArtifactResponse(a, sizes, blockedStates))
                 .ToArray(),
             dependencies.BlockedBy.Any(entry => !entry.Closed),
             [.. dependencies.BlockedBy.Select(ToDependencyEntryResponse)],
@@ -303,17 +346,27 @@ public static class PlanningMapper
             feature.Lane,
             codeSurfaces ?? CodeSurfacesJson.Deserialize(feature.CodeSurfaces).ToArray(),
             Overlaps(overlaps),
-            ToOpenDirectives(openDirectives ?? []));
+            ToOpenDirectives(openDirectives ?? []),
+            EstimateHours: estimate.Hours,
+            EstimateSize: estimate.Size,
+            EstimateBucket: estimate.Bucket,
+            EstimatedAt: estimate.At,
+            EstimatedBy: estimate.By,
+            EstimateBand: estimate.Band);
     }
 
     public static PlanningFeatureRosterResponse ToFeatureRosterResponse(
-        PlanningFeature feature, FeatureDependencies dependencies,
+        PlanningFeature feature, FeatureDependencies dependencies, EstimateSizeTable sizes,
         IReadOnlyDictionary<int, TaskBlockedState>? blockedStates = null,
         AgentSessionLiveness? claimState = null,
         string[]? codeSurfaces = null,
         IReadOnlyList<FeatureOverlapRow>? overlaps = null,
         int openDirectiveCount = 0)
     {
+        var estimate = EstimateColumnsOf(
+            feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
+            feature.EstimatedAt, feature.EstimatedBy, sizes);
+
         return new PlanningFeatureRosterResponse(
             feature.Slug,
             feature.Title,
@@ -326,7 +379,7 @@ public static class PlanningMapper
             feature.Artifacts
                 .OrderBy(a => a.Kind)
                 .ThenBy(a => a.Order)
-                .Select(a => ToRosterItem(a, blockedStates))
+                .Select(a => ToRosterItem(a, sizes, blockedStates))
                 .ToArray(),
             dependencies.BlockedBy.Any(entry => !entry.Closed),
             [.. dependencies.BlockedBy.Select(ToDependencyEntryResponse)],
@@ -341,7 +394,13 @@ public static class PlanningMapper
             openDirectiveCount,
             feature.Lane,
             codeSurfaces ?? CodeSurfacesJson.Deserialize(feature.CodeSurfaces).ToArray(),
-            Overlaps(overlaps));
+            Overlaps(overlaps),
+            EstimateHours: estimate.Hours,
+            EstimateSize: estimate.Size,
+            EstimateBucket: estimate.Bucket,
+            EstimatedAt: estimate.At,
+            EstimatedBy: estimate.By,
+            EstimateBand: estimate.Band);
     }
 
     public static PlanningFeatureDependenciesResponse ToDependenciesResponse(FeatureDependencies dependencies)
@@ -357,9 +416,13 @@ public static class PlanningMapper
         new(entry.Slug, entry.Status, entry.Closed);
 
     public static PlanningArtifactRosterItemResponse ToRosterItem(
-        PlanningArtifact artifact, IReadOnlyDictionary<int, TaskBlockedState>? blockedStates = null)
+        PlanningArtifact artifact, EstimateSizeTable sizes,
+        IReadOnlyDictionary<int, TaskBlockedState>? blockedStates = null)
     {
         var pointers = Pointers(artifact);
+        var estimate = EstimateColumnsOf(
+            artifact.EstimateHours, artifact.EstimateSize, artifact.EstimateBucket,
+            artifact.EstimatedAt, artifact.EstimatedBy, sizes);
         if (artifact.Kind != PlanningArtifactKind.Task)
         {
             return new(
@@ -380,13 +443,19 @@ public static class PlanningMapper
             blocked,
             blockedBy,
             artifact.Independent ? true : null,
-            pointers);
+            pointers,
+            estimate.Hours, estimate.Size, estimate.Bucket,
+            estimate.At, estimate.By, estimate.Band);
     }
 
     public static PlanningArtifactResponse ToArtifactResponse(
-        PlanningArtifact artifact, IReadOnlyDictionary<int, TaskBlockedState>? blockedStates = null)
+        PlanningArtifact artifact, EstimateSizeTable sizes,
+        IReadOnlyDictionary<int, TaskBlockedState>? blockedStates = null)
     {
         var (blocked, blockedBy) = BlockedView(artifact, blockedStates);
+        var estimate = EstimateColumnsOf(
+            artifact.EstimateHours, artifact.EstimateSize, artifact.EstimateBucket,
+            artifact.EstimatedAt, artifact.EstimatedBy, sizes);
         return new PlanningArtifactResponse(
             artifact.Id,
             artifact.Kind,
@@ -410,7 +479,13 @@ public static class PlanningMapper
             blockedBy,
             Pointers(artifact),
             ValidationProofVoided: artifact.ValidationProofVoided,
-            Independent: artifact.Independent ? true : null);
+            Independent: artifact.Independent ? true : null,
+            EstimateHours: estimate.Hours,
+            EstimateSize: estimate.Size,
+            EstimateBucket: estimate.Bucket,
+            EstimatedAt: estimate.At,
+            EstimatedBy: estimate.By,
+            EstimateBand: estimate.Band);
     }
 
     private static PlanningArtifactPointerResponse[] Pointers(PlanningArtifact artifact) =>

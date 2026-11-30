@@ -25,6 +25,7 @@ import {
   usePlanningFeature,
   usePlanningMutations,
   usePlanningWorkflow,
+  estimateFormUpdate,
 } from "@/features/planning";
 import type {
   BoardAttentionContext,
@@ -32,7 +33,7 @@ import type {
   PlanningFeatureFormValues,
 } from "@/features/planning";
 import { useAwaitingNotifications } from "@/features/notifications";
-import { useProjectNumbering } from "@/features/projects";
+import { useProjectEstimateDisplay, useProjectNumbering } from "@/features/projects";
 import { PlanningInfoPanel } from "@/pages/planning-page/ui/planning-info-panel";
 import { EmptyState } from "@/shared/ui/empty-state";
 
@@ -49,6 +50,7 @@ function PlanningPageContent() {
 
   const { data: features, loading, error } = usePlanningBoard(projectId);
   const numbering = useProjectNumbering(projectId);
+  const estimateDisplay = useProjectEstimateDisplay(projectId);
   const boardFilters = useBoardFilters();
   const boardSearch = useBoardSearch();
   const { items: awaiting } = useAwaitingNotifications(boardFilters.filters.attentionOnly);
@@ -101,7 +103,7 @@ function PlanningPageContent() {
   const handleSubmit = (values: PlanningFeatureFormValues) => {
     if (editing) {
       updateFeature.mutate(
-        { slug: editing.slug, values: { title: values.title, body: values.body, priority: values.priority } },
+        { slug: editing.slug, values: estimateFormUpdate(values) },
         { onSuccess: () => setFormOpen(false) },
       );
     } else {
@@ -126,7 +128,12 @@ function PlanningPageContent() {
   if (featureSlug) {
     return (
       <div className="space-y-4">
-        <FeatureWorkspace projectId={projectId} slug={featureSlug} numbering={numbering} />
+        <FeatureWorkspace
+          projectId={projectId}
+          slug={featureSlug}
+          numbering={numbering}
+          estimateDisplay={estimateDisplay}
+        />
         <DriftPanel projectId={projectId} />
       </div>
     );
@@ -188,6 +195,8 @@ function PlanningPageContent() {
               projectId={projectId}
               numbering={numbering}
               features={visibleFeatures}
+              estimateDisplay={estimateDisplay}
+              sort={boardFilters.filters.sort}
               onCreate={openCreate}
               onEdit={openEdit}
               onDelete={setDeleting}
@@ -217,6 +226,7 @@ function PlanningPageContent() {
             pending={createFeature.isPending || updateFeature.isPending}
             error={(createFeature.error as Error | null) ?? (updateFeature.error as Error | null)}
             takenSlugs={features.map((item) => item.slug)}
+            estimateDisplay={estimateDisplay}
             onSubmit={handleSubmit}
             onCancel={() => setFormOpen(false)}
           />

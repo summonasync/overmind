@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Overmind.Core;
 using Overmind.Host.Api.Contracts;
 using Overmind.Host.Api.Mapping;
+using Overmind.Infrastructure.Configuration;
 using Overmind.Infrastructure.Persistence;
 using Overmind.Infrastructure.Planning;
 
@@ -36,6 +37,7 @@ public static class PlanningFeaturesApi
         string? claimedByAlias,
         bool? unclaimedOnly,
         OvermindDbContext db, FeatureClaimService claims, DirectiveService directives,
+        EstimateSizeCatalog sizes,
         CancellationToken ct)
     {
         PlanningFeatureStatus? statusFilter = null;
@@ -106,9 +108,11 @@ public static class PlanningFeaturesApi
         var laneHolders = PlanningMapper.LaneHoldersByLane(features, claimLiveness);
         var overlapIndex = await OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
+        var table = await sizes.LoadAsync(ct);
         return Results.Ok(features
             .Select(f => PlanningMapper.ToBoardItem(
-                f, PlanningMapper.HasOpenBlocker(f, projectFeatures), claimLiveness.GetValueOrDefault(f.Id),
+                f, PlanningMapper.HasOpenBlocker(f, projectFeatures), table,
+                claimLiveness.GetValueOrDefault(f.Id),
                 laneHolders.GetValueOrDefault(f.Lane ?? string.Empty),
                 overlapIndex.GetValueOrDefault(f.Id),
                 directiveCounts.GetValueOrDefault(f.Id)))
@@ -123,6 +127,8 @@ public static class PlanningFeaturesApi
         FeatureDependencyService dependencies,
         TaskDependencyService taskDependencies,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         CancellationToken ct)
     {
         var validation = await validator.ValidateAsync(request, ct);
@@ -142,11 +148,16 @@ public static class PlanningFeaturesApi
             priority = parsed;
         }
 
+        var estimate = await PlanningEstimateDoor.FromWireAsync(
+            request.SetEstimate, request.EstimateHours, request.EstimateSize,
+            request.EstimateBucket, request.EstimatedBy, http, db, ct);
+
         PlanningFeature created;
         try
         {
             created = await service.CreateAsync(
-                projectId, request.Slug, request.Title, request.Body ?? string.Empty, priority, ct);
+                projectId, request.Slug, request.Title, request.Body ?? string.Empty, priority,
+                estimate, LogSourceFor(http), ct);
         }
         catch (PlanningException ex)
         {
@@ -158,8 +169,13 @@ public static class PlanningFeaturesApi
             $"/api/projects/{projectId}/planning/features/{created.Slug}",
             PlanningMapper.ToFeatureResponse(
                 feature!, await dependencies.ListDependenciesAsync(projectId, created.Slug, ct),
+                await sizes.LoadAsync(ct),
                 await BlockedStatesAsync(taskDependencies, feature!, ct)));
     }
+
+    // The adapter identifies its calls with the session header; the browser door never sends it.
+    internal static PlanningLogSource LogSourceFor(HttpRequest http) =>
+        SessionHeader.TryRead(http, out _) ? PlanningLogSource.Agent : PlanningLogSource.Ui;
 
     internal static async Task<IResult> GetFeature(
         Guid projectId,
@@ -171,6 +187,7 @@ public static class PlanningFeaturesApi
         FeatureDependencyService dependencies,
         TaskDependencyService taskDependencies,
         DirectiveService directives,
+        EstimateSizeCatalog sizes,
         CancellationToken ct)
     {
         var projectExists = await db.Projects.AnyAsync(p => p.Id == projectId, ct);
@@ -185,6 +202,7 @@ public static class PlanningFeaturesApi
             return HttpErrors.NotFound($"Feature '{slug}' was not found.");
         }
 
+        var table = await sizes.LoadAsync(ct);
         var claimState = (await claims.ClaimLivenessAsync(projectId, [feature], ct))
             .GetValueOrDefault(feature.Id);
         var overlapIndex = await OverlapIndexAsync(db, projectId, ct);
@@ -197,7 +215,7 @@ public static class PlanningFeaturesApi
         if (includeArtifacts == false)
         {
             var roster = PlanningMapper.ToFeatureRosterResponse(
-                feature, await dependencies.ListDependenciesAsync(projectId, slug, ct),
+                feature, await dependencies.ListDependenciesAsync(projectId, slug, ct), table,
                 await BlockedStatesAsync(taskDependencies, feature, ct), claimState,
                 overlaps: overlapIndex.GetValueOrDefault(feature.Id),
                 openDirectiveCount: openDirectives.Count);
@@ -205,7 +223,7 @@ public static class PlanningFeaturesApi
         }
 
         var response = PlanningMapper.ToFeatureResponse(
-            feature, await dependencies.ListDependenciesAsync(projectId, slug, ct),
+            feature, await dependencies.ListDependenciesAsync(projectId, slug, ct), table,
             await BlockedStatesAsync(taskDependencies, feature, ct), claimState,
             overlaps: overlapIndex.GetValueOrDefault(feature.Id),
             openDirectives: openDirectives);
@@ -230,6 +248,7 @@ public static class PlanningFeaturesApi
         string? kind,
         OvermindDbContext db,
         TaskDependencyService taskDependencies,
+        EstimateSizeCatalog sizes,
         CancellationToken ct)
     {
         PlanningArtifactKind? kindFilter = null;
@@ -257,12 +276,13 @@ public static class PlanningFeaturesApi
         }
 
         var blockedStates = await BlockedStatesAsync(taskDependencies, feature, ct);
+        var table = await sizes.LoadAsync(ct);
         var artifacts = feature.Artifacts
             .Where(a => kindFilter is null || a.Kind == kindFilter)
             .OrderBy(a => a.Kind == PlanningArtifactKind.Task)
             .ThenBy(a => a.Kind)
             .ThenBy(a => a.Order)
-            .Select(a => PlanningMapper.ToRosterItem(a, blockedStates))
+            .Select(a => PlanningMapper.ToRosterItem(a, table, blockedStates))
             .ToArray();
 
         return Results.Ok(new PlanningArtifactRosterResponse(artifacts));
@@ -320,6 +340,8 @@ public static class PlanningFeaturesApi
         TaskDependencyService taskDependencies,
         DirectiveService directives,
         OvermindDbContext db,
+        EstimateSizeCatalog sizes,
+        HttpRequest http,
         CancellationToken ct)
     {
         var validation = await validator.ValidateAsync(request, ct);
@@ -339,11 +361,16 @@ public static class PlanningFeaturesApi
             priority = parsed;
         }
 
+        var estimate = await PlanningEstimateDoor.FromWireAsync(
+            request.SetEstimate, request.EstimateHours, request.EstimateSize,
+            request.EstimateBucket, request.EstimatedBy, http, db, ct);
+
         try
         {
             await service.UpdateAsync(
                 projectId, slug, request.Title, request.Body, request.Status, priority,
-                request.Lane, request.CodeSurfaces, ct);
+                request.Lane, request.CodeSurfaces,
+                estimate, LogSourceFor(http), ct);
         }
         catch (PlanningException ex)
         {
@@ -354,6 +381,7 @@ public static class PlanningFeaturesApi
         var overlapIndex = await OverlapIndexAsync(db, projectId, ct);
         return Results.Ok(PlanningMapper.ToFeatureResponse(
             feature!, await dependencies.ListDependenciesAsync(projectId, slug, ct),
+            await sizes.LoadAsync(ct),
             await BlockedStatesAsync(taskDependencies, feature!, ct),
             (await claims.ClaimLivenessAsync(projectId, [feature!], ct)).GetValueOrDefault(feature!.Id),
             overlaps: overlapIndex.GetValueOrDefault(feature!.Id),

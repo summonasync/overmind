@@ -9,6 +9,12 @@ public sealed class FrontmatterKeyRegistry
 {
     public const string DependenciesKey = "depends_on";
 
+    public const string EstimateHoursKey = "estimate_hours";
+    public const string EstimateSizeKey = "estimate_size";
+    public const string EstimateBucketKey = "estimate_bucket";
+    public const string EstimatedAtKey = "estimated_at";
+    public const string EstimatedByKey = "estimated_by";
+
     private readonly OvermindDbContext _db;
     private readonly ILogger<FrontmatterKeyRegistry> _logger;
 

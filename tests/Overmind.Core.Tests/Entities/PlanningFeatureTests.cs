@@ -746,4 +746,141 @@ public class PlanningFeatureTests
         feature.Version.ShouldBe(1);
         PlanningLog.Parse(feature.Body).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Create_NewFeature_HasNoEstimateColumns()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "001-auth", "Auth flow", "body");
+
+        feature.EstimateHours.ShouldBeNull();
+        feature.EstimateSize.ShouldBeNull();
+        feature.EstimateBucket.ShouldBeNull();
+        feature.EstimatedAt.ShouldBeNull();
+        feature.EstimatedBy.ShouldBeNull();
+    }
+
+    [Fact]
+    public void SetEstimate_FirstWrite_StampsColumnsProvenanceAndDatedLogLine()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "001-auth", "Auth flow", "<goal>Ship it.</goal>\n");
+        var before = DateTime.UtcNow;
+
+        var changed = feature.SetEstimate(24, "m", "UI-Std", "Rex (claude)", PlanningLogSource.Agent);
+
+        changed.ShouldBeTrue();
+        feature.EstimateHours.ShouldBe(24);
+        feature.EstimateSize.ShouldBe("M");
+        feature.EstimateBucket.ShouldBe("ui-std");
+        feature.EstimatedBy.ShouldBe("Rex (claude)");
+        feature.EstimatedAt.ShouldNotBeNull();
+        feature.EstimatedAt.Value.ShouldBeGreaterThanOrEqualTo(before);
+        feature.EstimatedAt.Value.Kind.ShouldBe(DateTimeKind.Utc);
+
+        var line = PlanningLog.Parse(feature.Body).Single();
+        line.Text.ShouldBe("estimate set: 24h · M · ui-std by Rex (claude)");
+        line.Date.ShouldNotBeNull();
+        line.Source.ShouldBe(PlanningLogSource.Agent);
+    }
+
+    [Fact]
+    public void SetEstimate_SizeOnly_LegalCombinationWithoutHours()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+
+        feature.SetEstimate(null, "XL", null, "human (ui)", PlanningLogSource.Ui);
+
+        feature.EstimateHours.ShouldBeNull();
+        feature.EstimateSize.ShouldBe("XL");
+        feature.EstimateBucket.ShouldBeNull();
+        feature.EstimatedAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void SetEstimate_Reestimate_AppendsOldToNewAndKeepsGatedSections()
+    {
+        var body = "<goal>Ship it.</goal>\n<acceptance-criteria>\n- [x] Done thing\n</acceptance-criteria>\n";
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", body);
+        feature.SetEstimate(8, "S", "crud", "Rex (claude)", PlanningLogSource.Agent);
+        var gatedAfterFirst = PlanningSections.GatedContentOf(feature.Body);
+
+        feature.SetEstimate(16, "M", "crud", "Rex (claude)", PlanningLogSource.Agent);
+
+        feature.EstimateHours.ShouldBe(16);
+        feature.EstimateSize.ShouldBe("M");
+        PlanningSections.GatedContentOf(feature.Body).ShouldBe(gatedAfterFirst);
+        PlanningSections.GatedContentOf(feature.Body)
+            .ShouldBe(PlanningSections.GatedContentOf(body));
+        PlanningSections.ParseAcceptanceCriteria(feature.Body).Single().Checked.ShouldBe(true);
+        PlanningLog.Parse(feature.Body).Count.ShouldBe(2);
+        PlanningLog.Parse(feature.Body).Last().Text
+            .ShouldBe("estimate updated: 8h · S · crud → 16h · M · crud by Rex (claude)");
+    }
+
+    [Fact]
+    public void SetEstimate_IdenticalResend_IsANoOpWithoutALogLine()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        feature.SetEstimate(8, "S", "crud", "Rex (claude)", PlanningLogSource.Agent);
+        var body = feature.Body;
+        var updatedAt = feature.UpdatedAt;
+
+        var changed = feature.SetEstimate(8, "s", "CRUD", " Rex (claude) ", PlanningLogSource.Agent);
+
+        changed.ShouldBeFalse();
+        feature.Body.ShouldBe(body);
+        feature.UpdatedAt.ShouldBe(updatedAt);
+        PlanningLog.Parse(feature.Body).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void SetEstimate_AllSlotsBlank_ClearsColumnsAndStampTogether()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        feature.SetEstimate(40, "M", "integration", "Rex (claude)", PlanningLogSource.Agent);
+
+        var changed = feature.SetEstimate(null, "", null, "human (ui)", PlanningLogSource.Ui);
+
+        changed.ShouldBeTrue();
+        feature.EstimateHours.ShouldBeNull();
+        feature.EstimateSize.ShouldBeNull();
+        feature.EstimateBucket.ShouldBeNull();
+        feature.EstimatedAt.ShouldBeNull();
+        feature.EstimatedBy.ShouldBe("human (ui)");
+        PlanningLog.Parse(feature.Body).Last().Text
+            .ShouldBe("estimate cleared (was 40h · M · integration) by human (ui)");
+    }
+
+    [Fact]
+    public void SetEstimate_RejectedValue_LeavesStoredEstimateAndBodyUntouched()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        feature.SetEstimate(8, "S", "crud", "Rex (claude)", PlanningLogSource.Agent);
+        var body = feature.Body;
+
+        Should.Throw<PlanningException>(() => feature.SetEstimate(8, "XXL", "crud", "Rex", PlanningLogSource.Agent));
+        Should.Throw<PlanningException>(() => feature.SetEstimate(8, "M", "ui_std", "Rex", PlanningLogSource.Agent));
+        Should.Throw<PlanningException>(() => feature.SetEstimate(0, "M", "crud", "Rex", PlanningLogSource.Agent));
+        Should.Throw<PlanningException>(() => feature.SetEstimate(8.25, "M", "crud", "Rex", PlanningLogSource.Agent));
+        Should.Throw<PlanningException>(() => feature.SetEstimate(8, "M", "crud", " ", PlanningLogSource.Agent));
+
+        feature.EstimateHours.ShouldBe(8);
+        feature.EstimateSize.ShouldBe("S");
+        feature.EstimateBucket.ShouldBe("crud");
+        feature.Body.ShouldBe(body);
+    }
+
+    [Fact]
+    public void SetEstimate_DoesNotChangeStatusVersionOrClaim()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        feature.SetStatus(PlanningFeatureStatus.Ready, "ready for work", PlanningLogSource.Ui);
+        feature.Claim("Rex", "claude", Guid.NewGuid(), DateTime.UtcNow);
+        var version = feature.Version;
+
+        feature.SetEstimate(16, "M", "domain", "Rex (claude)", PlanningLogSource.Agent);
+
+        feature.Status.ShouldBe(PlanningFeatureStatus.Ready);
+        feature.Version.ShouldBe(version);
+        feature.ClaimedByAlias.ShouldBe("Rex");
+    }
 }

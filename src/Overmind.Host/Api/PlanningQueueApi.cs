@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Overmind.Core;
 using Overmind.Host.Api.Contracts;
 using Overmind.Host.Api.Mapping;
+using Overmind.Infrastructure.Configuration;
 using Overmind.Infrastructure.Persistence;
 using Overmind.Infrastructure.Planning;
 
@@ -12,7 +13,8 @@ public static class PlanningQueueApi
 {
     internal static async Task<IResult> QueueRead(
         Guid projectId, int? limit, OvermindDbContext db, FeatureClaimService claims,
-        DirectiveService directives, PlanningMaterializationLagReader mirrorLag, CancellationToken ct)
+        DirectiveService directives, PlanningMaterializationLagReader mirrorLag,
+        EstimateSizeCatalog sizes, CancellationToken ct)
     {
         if (limit is < 1)
         {
@@ -40,10 +42,11 @@ public static class PlanningQueueApi
         var laneBoundAliases = await LaneBoundAliasesAsync(db, projectId, ct);
         var overlapIndex = await PlanningFeaturesApi.OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
+        var table = await sizes.LoadAsync(ct);
         return Results.Ok(new PlanningQueueResponse(queue
             .Take(limit ?? queue.Count)
             .Select(f => PlanningMapper.ToQueueItem(
-                f, graph, claimLiveness.GetValueOrDefault(f.Id),
+                f, graph, table, claimLiveness.GetValueOrDefault(f.Id),
                 laneHolders.GetValueOrDefault(f.Lane ?? string.Empty),
                 overlapIndex.GetValueOrDefault(f.Id),
                 directiveCounts.GetValueOrDefault(f.Id),
@@ -61,6 +64,7 @@ public static class PlanningQueueApi
         FeatureClaimService claims,
         DirectiveService directives,
         PlanningMaterializationLagReader mirrorLag,
+        EstimateSizeCatalog sizes,
         OvermindDbContext db,
         CancellationToken ct)
     {
@@ -100,8 +104,9 @@ public static class PlanningQueueApi
         var laneBoundAliases = await LaneBoundAliasesAsync(db, projectId, ct);
         var overlapIndex = await PlanningFeaturesApi.OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
+        var table = await sizes.LoadAsync(ct);
         return Results.Ok(PlanningMapper.ToQueueItem(
-            moved, features.ToDictionary(f => f.Id), claimLiveness.GetValueOrDefault(moved.Id),
+            moved, features.ToDictionary(f => f.Id), table, claimLiveness.GetValueOrDefault(moved.Id),
             laneHolders.GetValueOrDefault(moved.Lane ?? string.Empty),
             overlapIndex.GetValueOrDefault(moved.Id),
             directiveCounts.GetValueOrDefault(moved.Id),
@@ -117,6 +122,7 @@ public static class PlanningQueueApi
         FeatureClaimService claims,
         DirectiveService directives,
         PlanningMaterializationLagReader mirrorLag,
+        EstimateSizeCatalog sizes,
         OvermindDbContext db,
         CancellationToken ct)
     {
@@ -150,11 +156,12 @@ public static class PlanningQueueApi
         var laneBoundAliases = await LaneBoundAliasesAsync(db, projectId, ct);
         var overlapIndex = await PlanningFeaturesApi.OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
+        var table = await sizes.LoadAsync(ct);
         return Results.Ok(new PlanningQueueResponse(features
             .Where(f => f.Priority == priority && f.Status != PlanningFeatureStatus.Done)
             .OrderBy(f => f.QueuePosition)
             .Select(f => PlanningMapper.ToQueueItem(
-                f, graph, claimLiveness.GetValueOrDefault(f.Id),
+                f, graph, table, claimLiveness.GetValueOrDefault(f.Id),
                 laneHolders.GetValueOrDefault(f.Lane ?? string.Empty),
                 overlapIndex.GetValueOrDefault(f.Id),
                 directiveCounts.GetValueOrDefault(f.Id),

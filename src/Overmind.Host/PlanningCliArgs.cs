@@ -7,6 +7,7 @@ internal sealed class PlanningCliArgs
         "--json",
         "--override-lane-check",
         "--untick",
+        "--clear",
         "--mentions",
         "--replies",
     };

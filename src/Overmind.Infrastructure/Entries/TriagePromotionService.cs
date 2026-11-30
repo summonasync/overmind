@@ -43,7 +43,7 @@ public sealed class TriagePromotionService
         FeaturePriority priority = FeaturePriority.P2, CancellationToken ct = default) =>
         PromoteAsync(entryId, ct, async token =>
         {
-            var feature = await _features.CreateAsync(projectId, null, title, body, priority, token);
+            var feature = await _features.CreateAsync(projectId, null, title, body, priority, ct: token);
             return new Promotion(
                 EntryLinkKind.Feature, feature.Id, feature.Id, feature.Slug, feature.ProjectId);
         });

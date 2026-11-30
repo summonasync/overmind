@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Overmind.Host;
@@ -16,6 +18,8 @@ internal static class PlanningCliWriteCommands
             "log edit" => await LogEditAsync(run, ct),
             "task status" => await TaskStatusAsync(run, ct),
             "feature update" => await FeatureUpdateAsync(run, ct),
+            "feature estimate" => await FeatureEstimateAsync(run, ct),
+            "task estimate" => await TaskEstimateAsync(run, ct),
             "directive append" => await DirectiveAppendAsync(run, ct),
             "directive ack" => await DirectiveAckAsync(run, ct),
             _ => await run.UnknownAsync(),
@@ -276,6 +280,199 @@ internal static class PlanningCliWriteCommands
             ct);
         await run.WriteAsync(response, PlanningCliMutationText.FeatureUpdate, ct);
         return 0;
+    }
+
+    private static async Task<int> FeatureEstimateAsync(PlanningCliRun run, CancellationToken ct)
+    {
+        var slug = run.Args.RequirePositional(0, "feature estimate requires the feature slug.") ?? string.Empty;
+        var project = run.Args.ProjectId();
+        var payload = EstimatePayload(run);
+        if (run.Failed || payload is null)
+        {
+            return await run.ReportUsageAsync();
+        }
+
+        payload["logNote"] = run.Args.Flag("--log-note") is { Length: > 0 } note
+            ? note.Trim()
+            : run.Args.Has("--clear") ? "estimate cleared" : "estimate set";
+
+        await run.Sessions.ResolveAsync(required: true, ct);
+        var response = await run.Client.PostAsync(
+            $"/api/agent/projects/{project}/planning/features/{Uri.EscapeDataString(slug)}/update",
+            payload,
+            ct);
+        await run.WriteAsync(response, body => EstimateText(body, slug), ct);
+        return 0;
+    }
+
+    private static async Task<int> TaskEstimateAsync(PlanningCliRun run, CancellationToken ct)
+    {
+        var selector = run.Args.RequirePositional(0, "task estimate requires <slug>/T<order> or an artifact GUID.");
+        var project = run.Args.ProjectId();
+        var payload = EstimatePayload(run);
+        if (run.Args.Has("--log-note"))
+        {
+            run.Args.Problems.Add(
+                "--log-note belongs to feature estimate: a task estimate writes its old → new line to the "
+                + "feature log on its own, and a separate why belongs to `planning log append`.");
+        }
+
+        var slug = run.Failed ? null : SlugOf(run, selector!);
+        if (run.Failed || payload is null || slug is null)
+        {
+            return await run.ReportUsageAsync();
+        }
+
+        var artifact = await run.AddressArtifactAsync(ct);
+        if (artifact is null)
+        {
+            return await run.ReportUsageAsync();
+        }
+
+        await run.Sessions.ResolveAsync(required: true, ct);
+        await ReadTaskShapeIntoAsync(run, artifact.Value, payload, ct);
+
+        var response = await run.Client.PostAsync(
+            $"/api/agent/projects/{project}/planning/features/{Uri.EscapeDataString(slug)}/artifacts",
+            payload,
+            ct);
+        await run.WriteAsync(response, body => EstimateText(body, slug), ct);
+        return 0;
+    }
+
+    private static Dictionary<string, object?>? EstimatePayload(PlanningCliRun run)
+    {
+        var clear = run.Args.Has("--clear");
+        var hoursRaw = run.Args.Flag("--hours");
+        var size = run.Args.Flag("--size");
+        var bucket = run.Args.Flag("--bucket");
+        var carriesValues = hoursRaw is not null || size is not null || bucket is not null;
+
+        if (clear == carriesValues)
+        {
+            run.Args.Problems.Add(clear
+                ? "--clear nulls the whole triple — pass it without --hours, --size or --bucket."
+                : "an estimate write carries --hours, --size or --bucket, or --clear to null the triple.");
+            return null;
+        }
+
+        double? hours = null;
+        if (hoursRaw is not null)
+        {
+            if (!double.TryParse(hoursRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            {
+                run.Args.Problems.Add($"--hours expects a number of hours, got '{hoursRaw}'.");
+                return null;
+            }
+
+            hours = parsed;
+        }
+
+        return new Dictionary<string, object?>
+        {
+            ["setEstimate"] = true,
+            ["estimateHours"] = hours,
+            ["estimateSize"] = size?.Trim(),
+            ["estimateBucket"] = bucket?.Trim(),
+        };
+    }
+
+    private static string? SlugOf(PlanningCliRun run, string selector)
+    {
+        if (run.Args.Flag("--feature") is { Length: > 0 } stated)
+        {
+            return stated.Trim();
+        }
+
+        if (PlanningCliArtifactAlias.TryParse(selector, out var alias))
+        {
+            return alias.FeatureSlug;
+        }
+
+        run.Args.Problems.Add(
+            "task estimate writes through the feature door — address the task as <slug>/T<order>, "
+            + "or pass --feature <slug> together with the artifact GUID.");
+        return null;
+    }
+
+    // The single-task door is the upsert route and it takes a body: resending the stored one
+    // byte-for-byte keeps the estimate columns the only thing the host mutates.
+    private static async Task ReadTaskShapeIntoAsync(
+        PlanningCliRun run, Guid artifactId, Dictionary<string, object?> payload, CancellationToken ct)
+    {
+        var read = await run.Client.GetAsync($"/api/agent/planning/artifacts/{artifactId}", query: null, ct);
+        using var document = JsonDocument.Parse(read.Body);
+        var artifact = document.RootElement;
+        payload["kind"] = PlanningCliJson.Text(artifact, "kind");
+        payload["order"] = PlanningCliJson.Number(artifact, "order");
+        payload["body"] = PlanningCliJson.Text(artifact, "body");
+        payload["source"] = "agent";
+    }
+
+    private static string EstimateText(JsonElement echo, string slug)
+    {
+        var builder = new StringBuilder();
+        var kind = PlanningCliJson.Text(echo, "kind");
+        var status = PlanningCliJson.Text(echo, "status");
+        var head = kind.Length == 0
+            ? $"{slug} · feature"
+            : $"{slug}/{kind} #{PlanningCliJson.Number(echo, "order"):00} · task";
+
+        builder.Append($"{head} [{status}] v{PlanningCliJson.Number(echo, "version")}\n");
+        builder.Append($"estimate {EstimateSummary(
+            Hours(echo, "estimateHours"),
+            PlanningCliJson.Text(echo, "estimateSize"),
+            PlanningCliJson.Text(echo, "estimateBucket"))}\n");
+
+        var band = PlanningCliJson.Object(echo, "estimateBand");
+        var min = Hours(band, "min");
+        var max = Hours(band, "max");
+        if (min is not null && max is not null)
+        {
+            builder.Append(
+                $"band {Print(min)}-{Print(max)}h typical {Print(Hours(band, "typical"))}h"
+                + $" · basis {PlanningCliJson.Text(band, "basis").ToLowerInvariant()}\n");
+        }
+
+        var by = PlanningCliJson.Text(echo, "estimatedBy");
+        var at = PlanningCliJson.Text(echo, "estimatedAt");
+        if (by.Length > 0 || at.Length > 0)
+        {
+            builder.Append($"estimated by {(by.Length > 0 ? by : "?")} · {(at.Length > 0 ? at : "?")}\n");
+        }
+
+        return builder.ToString();
+    }
+
+    private static double? Hours(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(property, out var value)
+        && value.ValueKind == JsonValueKind.Number
+            ? value.GetDouble()
+            : null;
+
+    private static string Print(double? value) =>
+        value?.ToString("0.#", CultureInfo.InvariantCulture) ?? "?";
+
+    private static string EstimateSummary(double? hours, string size, string bucket)
+    {
+        var parts = new List<string>(3);
+        if (hours is { } value)
+        {
+            parts.Add($"{value.ToString("0.#", CultureInfo.InvariantCulture)}h");
+        }
+
+        if (size.Length > 0)
+        {
+            parts.Add(size);
+        }
+
+        if (bucket.Length > 0)
+        {
+            parts.Add(bucket);
+        }
+
+        return parts.Count == 0 ? "no estimate" : string.Join(" · ", parts);
     }
 
     private static async Task<int> DirectiveAppendAsync(PlanningCliRun run, CancellationToken ct)

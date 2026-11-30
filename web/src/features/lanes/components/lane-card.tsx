@@ -1,14 +1,20 @@
 "use client";
 
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Sigma, Trash2 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { cn } from "@/shared/lib/cn";
 import { formatFeatureNumber } from "@/shared/lib/feature-number";
 import type { ProjectNumbering } from "@/shared/lib/feature-number";
-import { priorityTone } from "@/features/planning";
+import {
+  bandSumTooltip,
+  formatBandSum,
+  priorityTone,
+  sumEstimateBands,
+} from "@/features/planning";
 import type {
   PlanningFeatureBoardItem,
 } from "@/features/planning";
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import { lanePriorityFromValue } from "@/features/lanes/lib/lane-priority";
 import type { LaneMoveTarget } from "@/features/lanes/lib/lane-order";
 import type { LaneDropBlockReason } from "@/features/lanes/lib/lane-drop-resolution";
@@ -37,6 +43,7 @@ interface LaneCardProps {
   blockReason: LaneDropBlockReason | null;
   draggedSlug: string | null;
   dropError: LaneDropError | null;
+  estimateDisplay: EstimateDisplayMode;
   onEdit: (lane: LaneRow) => void;
   onDelete: (lane: LaneRow) => void;
 }
@@ -52,6 +59,7 @@ interface LaneFeatureRowProps {
   claim: LaneClaimController;
   sortableDisabled: boolean;
   dropMessage: string | null;
+  estimateDisplay: EstimateDisplayMode;
 }
 
 function blockChipLabel(lane: LaneRow, reason: LaneDropBlockReason): string {
@@ -71,6 +79,7 @@ function LaneFeatureRow({
   claim,
   sortableDisabled,
   dropMessage,
+  estimateDisplay,
 }: LaneFeatureRowProps) {
   const reorderable = boardItem !== undefined && target !== undefined;
 
@@ -97,6 +106,8 @@ function LaneFeatureRow({
               href={featureHref(projectId, feature.slug)}
               claimAlias={feature.claimedByAlias}
               claimState={feature.claimState}
+              estimate={boardItem}
+              estimateDisplay={estimateDisplay}
               claimAction={claim.forFeature(feature.slug, boardItem ?? null)}
               claim={
                 <LaneClaimChip
@@ -137,11 +148,14 @@ export function LaneCard({
   blockReason,
   draggedSlug,
   dropError,
+  estimateDisplay,
   onEdit,
   onDelete,
 }: LaneCardProps) {
   const lanePriority = lane.priority === null ? undefined : lanePriorityFromValue(lane.priority);
   const slugs = features.map((feature) => feature.slug);
+  const laneTotal = sumEstimateBands(slugs.map((slug) => boardItems.get(slug)));
+  const laneTotalText = formatBandSum(laneTotal);
 
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 transition-colors hover:border-border-strong">
@@ -153,6 +167,16 @@ export function LaneCard({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {laneTotalText !== null ? (
+            <span
+              data-lane-estimate-total={laneTotalText}
+              className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+              title={bandSumTooltip(laneTotal)}
+            >
+              <Sigma size={11} aria-hidden />
+              {laneTotalText}
+            </span>
+          ) : null}
           <Badge tone={lane.openFeatureCount > 0 ? "warning" : "neutral"}>
             {lane.openFeatureCount} open
           </Badge>
@@ -231,6 +255,7 @@ export function LaneCard({
                 claim={claim}
                 sortableDisabled={blockReason !== null && feature.slug !== draggedSlug}
                 dropMessage={dropError?.slug === feature.slug ? dropError.message : null}
+                estimateDisplay={estimateDisplay}
               />
             ))
           )

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Overmind.Core;
 using Overmind.Infrastructure.Materialization;
@@ -187,6 +188,8 @@ internal static class MirrorPlanRenderer
         builder.Append($"slug: {slugPart}\n");
         builder.Append($"status: {FeatureStatus(feature.Status)}\n");
         builder.Append($"priority: {PriorityText(feature.Priority)}\n");
+        AppendEstimate(builder, feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
+            feature.EstimatedAt, feature.EstimatedBy);
         builder.Append($"version: {feature.Version}\n");
         builder.Append($"created: {feature.CreatedAt:yyyy-MM-dd}\n");
 
@@ -264,6 +267,8 @@ internal static class MirrorPlanRenderer
         builder.Append($"slug: {slugPart}\n");
         builder.Append($"status: {task.Status.ToString().ToLowerInvariant()}\n");
         builder.Append($"review: {task.Review.ToString().ToLowerInvariant()}\n");
+        AppendEstimate(builder, task.EstimateHours, task.EstimateSize, task.EstimateBucket,
+            task.EstimatedAt, task.EstimatedBy);
         builder.Append($"created: {task.CreatedAt:yyyy-MM-dd}\n");
         if (blockerOrders.Count > 0)
         {
@@ -280,6 +285,41 @@ internal static class MirrorPlanRenderer
         builder.Append("---\n\n");
         builder.Append(BacklogMarkdown.CollapseLeadingHeadings(PlanningSections.Normalize(task.Body)));
         return builder.ToString();
+    }
+
+    // An absent estimate renders nothing; empty means no hours, no size and no bucket together.
+    private static void AppendEstimate(
+        StringBuilder builder, double? hours, string? size, string? bucket, DateTime? at, string? by)
+    {
+        if (EstimateVocabulary.IsEmpty(hours, size, bucket))
+        {
+            return;
+        }
+
+        if (hours is { } value)
+        {
+            builder.Append($"{FrontmatterKeyRegistry.EstimateHoursKey}: {value.ToString("0.#", CultureInfo.InvariantCulture)}\n");
+        }
+
+        if (size is not null)
+        {
+            builder.Append($"{FrontmatterKeyRegistry.EstimateSizeKey}: {FrontmatterLine(size)}\n");
+        }
+
+        if (bucket is not null)
+        {
+            builder.Append($"{FrontmatterKeyRegistry.EstimateBucketKey}: {FrontmatterLine(bucket!)}\n");
+        }
+
+        if (at is { } stamp)
+        {
+            builder.Append($"{FrontmatterKeyRegistry.EstimatedAtKey}: {stamp:yyyy-MM-dd'T'HH:mm:ss'Z'}\n");
+        }
+
+        if (!string.IsNullOrWhiteSpace(by))
+        {
+            builder.Append($"{FrontmatterKeyRegistry.EstimatedByKey}: {FrontmatterLine(by!)}\n");
+        }
     }
 
     private static void AppendPreservedFrontmatter(StringBuilder builder, string? preservedJson)

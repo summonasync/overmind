@@ -7,6 +7,18 @@ import { Badge } from "@/shared/ui/badge";
 import { InfoPanelSection } from "@/widgets/app-shell";
 import { FeatureClaimChip } from "@/features/planning/components/feature-claim-chip";
 import {
+  EstimateChip,
+  NO_ESTIMATE_LABEL,
+  bandSumTooltip,
+  estimateLine,
+  estimateTooltip,
+  formatBandSum,
+  formatEstimatedAt,
+  hasEstimate,
+  sumEstimateBands,
+} from "@/features/planning";
+import { useProjectEstimateDisplay } from "@/features/projects";
+import {
   artifactStatusTone,
   extractOpenQuestions,
   featureStatusTone,
@@ -26,6 +38,7 @@ interface FeatureOverviewPanelProps {
 export function FeatureOverviewPanel({ projectId, slug }: FeatureOverviewPanelProps) {
   const { data: feature } = usePlanningFeature(projectId, slug);
   const { data: board } = usePlanningBoard(projectId);
+  const estimateDisplay = useProjectEstimateDisplay(projectId);
 
   if (feature === null) {
     return null;
@@ -38,6 +51,7 @@ export function FeatureOverviewPanel({ projectId, slug }: FeatureOverviewPanelPr
   const tasksPercent = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 0;
   const specArtifact = feature.artifacts.find((artifact) => artifact.kind === "spec") ?? null;
   const openQuestions = specArtifact === null ? null : extractOpenQuestions(specArtifact.body);
+  const taskRollup = sumEstimateBands(tasks);
 
   return (
     <div className="space-y-6">
@@ -50,6 +64,7 @@ export function FeatureOverviewPanel({ projectId, slug }: FeatureOverviewPanelPr
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={featureStatusTone(feature.status)}>{feature.status}</Badge>
             <Badge>v{feature.version}</Badge>
+            <EstimateChip estimate={feature} display={estimateDisplay} />
             {boardItem !== undefined ? <FeatureClaimChip item={boardItem} /> : null}
             {feature.isBlocked ? <Badge tone="danger">blocked</Badge> : null}
           </div>
@@ -108,6 +123,27 @@ export function FeatureOverviewPanel({ projectId, slug }: FeatureOverviewPanelPr
                 {formatRelativeTime(feature.updatedAt)}
               </span>
             </li>
+            <li className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted">Estimated</span>
+              <span
+                className="truncate font-medium text-foreground"
+                title={
+                  hasEstimate(feature)
+                    ? estimateTooltip(feature)
+                    : `No estimate set${formatEstimatedAt(feature.estimatedAt) === null ? "" : ` · ${formatEstimatedAt(feature.estimatedAt)}`}`
+                }
+              >
+                {estimateLine(feature) ?? NO_ESTIMATE_LABEL}
+              </span>
+            </li>
+            {taskRollup !== null ? (
+              <li className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-muted">Task sum</span>
+                <span className="truncate font-medium text-foreground" title={bandSumTooltip(taskRollup)}>
+                  {formatBandSum(taskRollup)}
+                </span>
+              </li>
+            ) : null}
           </ul>
         </div>
       </InfoPanelSection>

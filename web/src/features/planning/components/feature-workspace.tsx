@@ -32,6 +32,11 @@ import {
   usePlanningFeature,
   usePlanningMutations,
 } from "@/features/planning/lib/use-planning";
+import { estimateFormUpdate } from "@/features/planning/lib/estimate-write";
+import {
+  DEFAULT_ESTIMATE_DISPLAY,
+  type EstimateDisplayMode,
+} from "@/shared/lib/estimate-display";
 import { decideClaimAction } from "@/features/planning/lib/claim-action";
 import { ClaimActionControl } from "@/features/planning/components/claim-action-control";
 import { allowedTransitions, featureStatusOptions } from "@/features/planning/lib/feature-transitions";
@@ -65,9 +70,15 @@ interface FeatureWorkspaceProps {
   projectId: string;
   slug: string;
   numbering: ProjectNumbering;
+  estimateDisplay?: EstimateDisplayMode;
 }
 
-export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspaceProps) {
+export function FeatureWorkspace({
+  projectId,
+  slug,
+  numbering,
+  estimateDisplay = DEFAULT_ESTIMATE_DISPLAY,
+}: FeatureWorkspaceProps) {
   const searchParams = useSearchParams();
   const requestedTab = searchParams?.get("tab") ?? null;
   const [tab, setTabState] = useState<PlanningTab>(
@@ -432,9 +443,10 @@ export function FeatureWorkspace({ projectId, slug, numbering }: FeatureWorkspac
           initial={feature}
           pending={updateFeature.isPending}
           error={updateFeature.error as Error | null}
+          estimateDisplay={estimateDisplay}
           onSubmit={(values) =>
             updateFeature.mutate(
-              { slug, values: { title: values.title, body: values.body, priority: values.priority } },
+              { slug, values: estimateFormUpdate(values) },
               { onSuccess: () => setEditOpen(false) },
             )
           }

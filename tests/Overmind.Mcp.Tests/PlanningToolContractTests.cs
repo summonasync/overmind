@@ -45,6 +45,7 @@ public class PlanningToolContractTests : McpSessionTestBase
             "planning_patch_feature",
             "planning_move_feature",
             "planning_set_feature_priority",
+            "planning_set_estimate",
             "planning_feature_code",
             "planning_pin_feature_code",
             "planning_rescue_scan",
@@ -67,7 +68,7 @@ public class PlanningToolContractTests : McpSessionTestBase
             tools[tool]!["description"]!.GetValue<string>().ShouldContain(clause);
         }
 
-        tools.Keys.Count(name => name.StartsWith("planning_", StringComparison.Ordinal)).ShouldBe(40);
+        tools.Keys.Count(name => name.StartsWith("planning_", StringComparison.Ordinal)).ShouldBe(41);
     }
 
     [Fact]

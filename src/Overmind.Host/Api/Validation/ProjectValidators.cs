@@ -53,5 +53,8 @@ public sealed class UpdateClaimSettingsRequestValidator : AbstractValidator<Upda
         RuleFor(x => x.RescuePolicy)
             .MaximumLength(Project.MaxRescuePolicyLength)
             .WithMessage($"RescuePolicy must be at most {Project.MaxRescuePolicyLength} characters.");
+        RuleFor(x => x.EstimateDisplay)
+            .Must(mode => mode is null || Project.EstimateDisplayModes.Contains(mode.Trim().ToLowerInvariant()))
+            .WithMessage($"EstimateDisplay must be one of: {string.Join(", ", Project.EstimateDisplayModes)}.");
     }
 }

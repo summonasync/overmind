@@ -38,7 +38,8 @@ public sealed partial class PlanningFeatureService
 
     public async Task<PlanningFeature> CreateAsync(
         Guid projectId, string? slug, string title, string body,
-        FeaturePriority priority = FeaturePriority.P2, CancellationToken ct = default)
+        FeaturePriority priority = FeaturePriority.P2, EstimateWrite? estimate = null,
+        PlanningLogSource estimateSource = PlanningLogSource.Ui, CancellationToken ct = default)
     {
         if (!string.IsNullOrWhiteSpace(slug) && !IsValidSlug(slug))
         {
@@ -88,6 +89,11 @@ public sealed partial class PlanningFeatureService
         }
 
         var feature = PlanningFeature.Create(projectId, resolvedSlug, title, body, priority);
+        if (estimate is not null)
+        {
+            EstimateWrites.Apply(feature, estimate, estimateSource);
+        }
+
         _db.PlanningFeatures.Add(feature);
         await AssignQueueTailAsync(feature, ct);
 
@@ -115,7 +121,9 @@ public sealed partial class PlanningFeatureService
     public async Task<PlanningFeature> UpdateAsync(
         Guid projectId, string slug, string? title, string? body,
         PlanningFeatureStatus? status, FeaturePriority? priority = null,
-        string? lane = null, IReadOnlyList<string>? codeSurfaces = null, CancellationToken ct = default)
+        string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
+        EstimateWrite? estimate = null, PlanningLogSource estimateSource = PlanningLogSource.Ui,
+        CancellationToken ct = default)
     {
         var projectExists = await _db.Projects.AnyAsync(p => p.Id == projectId, ct);
         if (!projectExists)
@@ -137,6 +145,13 @@ public sealed partial class PlanningFeatureService
         }
 
         var resolvedLane = lane is null ? null : await ResolveLaneAsync(projectId, lane, ct);
+
+        // The estimate goes on first: a rejected vocabulary leaves the row untouched, while
+        // body and status work already staged would ride an aborted request's context.
+        if (estimate is not null)
+        {
+            EstimateWrites.Apply(feature, estimate, estimateSource);
+        }
 
         var laneMoved = false;
         feature.Update(title, body);
@@ -190,7 +205,8 @@ public sealed partial class PlanningFeatureService
     public async Task<PlanningFeature> UpdateAsync(
         Guid projectId, string slug, string? title, string? body,
         FeaturePriority? priority, string logNote, PlanningLogSource source,
-        string? lane = null, IReadOnlyList<string>? codeSurfaces = null, CancellationToken ct = default)
+        string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
+        EstimateWrite? estimate = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(logNote))
         {
@@ -212,6 +228,11 @@ public sealed partial class PlanningFeatureService
         }
 
         var resolvedLane = lane is null ? null : await ResolveLaneAsync(projectId, lane, ct);
+
+        if (estimate is not null)
+        {
+            EstimateWrites.Apply(feature, estimate, source);
+        }
 
         var laneMoved = false;
         feature.Update(title, body, logNote, source);
@@ -515,7 +536,12 @@ public sealed partial class PlanningFeatureService
             feature = PlanningFeature.Restore(
                 projectId, import.Slug, import.Title, import.Body,
                 import.Status, import.Version, import.CreatedAt, import.CreatedAt,
-                priority: import.Priority);
+                priority: import.Priority,
+                estimateHours: import.Estimate?.Hours,
+                estimateSize: import.Estimate?.Size,
+                estimateBucket: import.Estimate?.Bucket,
+                estimatedAt: import.Estimate?.At,
+                estimatedBy: import.Estimate?.By);
             _db.PlanningFeatures.Add(feature);
             await AssignQueueTailAsync(feature, ct);
             featureCreated = true;
@@ -540,6 +566,10 @@ public sealed partial class PlanningFeatureService
             {
                 feature.SetPriority(import.Priority);
             }
+
+            feature.RestoreEstimate(
+                import.Estimate?.Hours, import.Estimate?.Size, import.Estimate?.Bucket,
+                import.Estimate?.At, import.Estimate?.By);
         }
 
         var artifactsCreated = 0;
@@ -579,7 +609,12 @@ public sealed partial class PlanningFeatureService
                     feature.Id, artifact.Kind, artifact.Status, artifact.Review, artifact.Body,
                     artifact.Order, artifact.FrozenAt, version: 1, artifact.CreatedAt, artifact.CreatedAt,
                     preservedFrontmatter: PreservedFrontmatterJson.Serialize(artifact.Preserved),
-                    brief: artifact.Brief);
+                    brief: artifact.Brief,
+                    estimateHours: artifact.Estimate?.Hours,
+                    estimateSize: artifact.Estimate?.Size,
+                    estimateBucket: artifact.Estimate?.Bucket,
+                    estimatedAt: artifact.Estimate?.At,
+                    estimatedBy: artifact.Estimate?.By);
                 _db.PlanningArtifacts.Add(restored);
                 if (artifact.Kind == PlanningArtifactKind.Task)
                 {
@@ -640,7 +675,11 @@ public sealed partial class PlanningFeatureService
                 existing.SetBrief(artifact.Brief);
             }
 
-            if (bodyChanged || reviewChanged || statusChanged || preservedChanged || briefChanged)
+            var estimateChanged = existing.RestoreEstimate(
+                artifact.Estimate?.Hours, artifact.Estimate?.Size, artifact.Estimate?.Bucket,
+                artifact.Estimate?.At, artifact.Estimate?.By);
+
+            if (bodyChanged || reviewChanged || statusChanged || preservedChanged || briefChanged || estimateChanged)
             {
                 artifactsUpdated++;
             }

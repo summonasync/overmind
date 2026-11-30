@@ -24,6 +24,7 @@ export { useClaimSettings, useClaimSettingsMutation } from "./lib/use-claim-sett
 export { useApprovalSettings, useApprovalSettingsMutation } from "./lib/use-approval-settings";
 export { useProjectName } from "./lib/use-project-name";
 export { useProjectNumbering } from "./lib/use-project-numbering";
+export { useProjectEstimateDisplay } from "./lib/use-project-estimate-display";
 export { useAddTreeRoot } from "./lib/use-project-tree";
 export {
   approvalSettingsQueryOptions,

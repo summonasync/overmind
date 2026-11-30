@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Overmind.Core;
 
 public sealed class PlanningException : Exception
@@ -120,6 +122,35 @@ public sealed class PlanningException : Exception
     public static PlanningException InvalidBrief() =>
         new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidBrief,
             $"A brief must be single-line text of at most {PlanningArtifact.BriefMaxLength} characters (a blank brief clears it).");
+
+    public static PlanningException EstimateNotAllowedForKind(PlanningArtifactKind kind) =>
+        new(PlanningFailureKind.InvalidInput, PlanningFailureCode.EstimateNotAllowedForKind,
+            $"An effort estimate is carried by features and task artifacts; kind '{kind}' cannot hold one — " +
+            "estimate the feature instead.");
+
+    public static PlanningException InvalidEstimateSize(string value, IReadOnlyList<string> allowed, string? fix = null) =>
+        new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidEstimateSize,
+            $"Estimate size '{value}' is not in the closed vocabulary: {string.Join(", ", allowed)}.", fix);
+
+    public static PlanningException InvalidEstimateBucket(string value, IReadOnlyList<string> allowed) =>
+        new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidEstimateBucket,
+            $"Estimate bucket '{value}' is not in the closed vocabulary: {string.Join(", ", allowed)}.",
+            "Pass one of the listed augur bucket keys, or omit the bucket to estimate by size alone.");
+
+    public static PlanningException InvalidEstimateHours(double value, double max) =>
+        new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidEstimateHours,
+            $"Estimate hours '{value.ToString(CultureInfo.InvariantCulture)}' are outside the accepted range: more " +
+            $"than 0 and at most {max.ToString("0.#", CultureInfo.InvariantCulture)}.",
+            "A workload bigger than the ceiling is split into several estimates, not stretched past it.");
+
+    public static PlanningException InvalidEstimatePrecision(double value, int decimals) =>
+        new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidEstimateHours,
+            $"Estimate hours '{value.ToString(CultureInfo.InvariantCulture)}' carry more than {decimals} decimal; " +
+            "an estimate is not a measurement.");
+
+    public static PlanningException InvalidEstimatedBy(string reason) =>
+        new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidEstimatedBy,
+            $"The estimate author is required for provenance: {reason}");
 
     public static PlanningException InvalidFeatureTransition(string slug, PlanningFeatureStatus current, PlanningFeatureStatus target) =>
         new(PlanningFailureKind.InvalidInput, PlanningFailureCode.InvalidFeatureTransition,
