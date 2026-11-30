@@ -8,7 +8,10 @@ internal static class DescriptionBudgets
     public const int ToolDescriptionMax = 400;
     public const int ParameterDescriptionMax = 120;
     public const int PerToolTotalMax = 800;
-    public const int RepoTotalMax = 24_000;
+    // 24_000 held until feature 275 added planning_set_estimate: the planning surface had 154
+    // chars of slack, and a new tool costs ~600. Raised deliberately, with the new tool trimmed
+    // to 598 chars (202 description + 396 parameters).
+    public const int RepoTotalMax = 24_500;
     public const int JournalFamilyTotalMax = 2_000;
 }
 
@@ -115,7 +118,8 @@ public class DescriptionBudgetLintTests
             "the journal budget subset drifted from the journal pin");
 
         DescriptionDietReport.ViolatedBudgets(new ToolDescriptionScanner.Snapshot(planning, snapshot.ToolTypes))
-            .ShouldBeEmpty("the planning surface is frozen at its own 24000-char ceiling — " +
+            .ShouldBeEmpty("the planning surface is frozen at its own repo ceiling — " +
+                $"({DescriptionBudgets.RepoTotalMax} chars) — " +
                 DescriptionDietReport.Violations(new ToolDescriptionScanner.Snapshot(planning, snapshot.ToolTypes)));
 
         var journalBudgets = DescriptionDietReport

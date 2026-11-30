@@ -2,7 +2,7 @@
 
 Full per-tool contracts for the Overmind MCP adapter. Tool and parameter `[Description]`
 attributes carry only selection-critical prose (budget: ≤400 chars per tool description,
-≤120 per parameter, ≤800 per tool, ≤24,000 repo-wide, enforced by `DescriptionBudgetLintTests`).
+≤120 per parameter, ≤800 per tool, ≤24,500 repo-wide, enforced by `DescriptionBudgetLintTests`).
 Everything the description dropped — field enumerations, paging recipes, error behavior,
 resolution mechanics — lives here. One section per tool; the section heading is exactly the
 tool name, and that heading is the anchor (`docs/mcp-tool-contracts.md#<tool-name>`).
@@ -1310,6 +1310,39 @@ No additional prose — the tool description lost nothing.
   rides along in one payload; the host half may fail independently and then the discovery
   half is still answered with `featureError` set. A non-git cwd answers discovery as skipped
   and still returns the feature context.
+
+## planning_set_estimate
+
+Sets, updates or clears the effort estimate (hours / t-shirt size / augur bucket) on a feature,
+or on one of its task artifacts. This is the estimate door for both targets.
+
+**Write shape.** The write replaces the whole triple: every member you omit is cleared, because
+the door sends `setEstimate` with all three fields whenever any estimate argument is present.
+`clear=true` is the explicit null-out of all three and may not be combined with values — a call
+that carries neither values nor `clear` is a contract error, never a silent no-op. The host owns
+the vocabulary (sizes `S|M|L|XL`, the fifteen augur bucket keys, `0 < hours ≤ 100000` with one
+decimal); the adapter sends the trimmed argument through unchanged and surfaces the host's 400
+naming the allowed set.
+
+**Target.** `slug` addresses the feature row. Adding `alias` (`<slug>/T<order>`, or `/S`, `/P`,
+`/R`) or `artifactId` addresses a task artifact inside that feature instead; the task door is the
+artifact upsert route, so the adapter reads the stored artifact and resends its body byte-for-byte
+with no log note — an identical body never reaches `UpdateBody`, so the write touches estimate
+columns only and cannot demote or re-version a document. Estimates on non-task artifacts are
+refused by the domain, and the refusal surfaces as the tool error.
+
+**Locks and echo.** Feature writes ride the claim lock like every other feature mutation: a
+foreign live holder gets the host 409 naming the holder, plus its `fix` line. `logNote` is
+accepted for the feature target only and refused (never ignored) on a task target; its defaults
+are `estimate set` / `estimate cleared`. The dated
+`estimate … → … by <author>` line is composed by the host, and the author is the caller session's
+alias, never a stated name. The echo carries `target`, `slug`, `status`, `version`, the six
+estimate keys (`estimateHours`, `estimateSize`, `estimateBucket`, `estimatedAt`, `estimatedBy`,
+`estimateBand`) with absent members reported as null, plus `warnings`/`replayed` when the host
+sent them. Task echoes add `artifactId`, `kind` and `order`. The same keys ride
+`planning_list_features`, `planning_task_queue`, `planning_read_feature` and
+`planning_read_artifact` rows; `overmind planning feature estimate` / `task estimate` are the CLI
+twins of this door.
 
 ## ack_entry
 

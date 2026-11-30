@@ -83,6 +83,7 @@ overmind planning <verb> [...args] [--json]
 | Log append / edit | `planning_append_log`, `planning_edit_log` | `log append`, `log edit` |
 | Task status move | `planning_set_status` (task) | `task status` |
 | Feature update | `planning_update_feature` | `feature update` |
+| Estimate (feature or one task) | `planning_set_estimate` | `feature estimate {slug}`, `task estimate {alias|guid}` |
 | Directives append / ack | `planning_append_directive`, `planning_ack_directive` | `directive append`, `directive ack` |
 
 The rows down to `materialization-status` are reads — they run without a session. The rows from
@@ -204,7 +205,7 @@ Rules:
 ### Claims workflow (099)
 
 - **When** — claim (`planning_claim_feature`) the moment a feature enters active work, before the
-  first feature mutation (artifact upsert, status move, priority move). Unclaim
+  first feature mutation (artifact upsert, status move, priority move, estimate write). Unclaim
   (`planning_unclaim_feature`) when you hand the feature off or close the wave.
 - **Who** — the orchestrator session claims. Sub-agents inherit the lock through the shared
   adapter session; they never claim or unclaim themselves.
