@@ -167,7 +167,10 @@ public class PlanningSetEstimateToolContractTests : McpSessionTestBase
             ["estimatedBy"] = "billy",
             ["estimateBand"] = new JsonObject
             {
-                ["min"] = 24, ["max"] = 24, ["typical"] = 24, ["basis"] = "BucketCell",
+                ["min"] = 24,
+                ["max"] = 24,
+                ["typical"] = 24,
+                ["basis"] = "BucketCell",
             },
         }.ToJsonString());
 
@@ -225,7 +228,7 @@ public class PlanningSetEstimateToolContractTests : McpSessionTestBase
         }.ToJsonString());
 
         var board = JsonNode.Parse(Canned.ToolResultText(await Driver.CallToolAsync(
-            "planning_list_features", new JsonObject { ["projectId"] = Canned.ProjectId.ToString()})))!
+            "planning_list_features", new JsonObject { ["projectId"] = Canned.ProjectId.ToString() })))!
             .AsArray().Single()!;
         board["estimateSize"]!.GetValue<string>().ShouldBe("M");
         board["estimateBucket"]!.GetValue<string>().ShouldBe("ui-std");
@@ -234,7 +237,7 @@ public class PlanningSetEstimateToolContractTests : McpSessionTestBase
         board["estimateHours"].ShouldBeNull();
 
         var queue = JsonNode.Parse(Canned.ToolResultText(await Driver.CallToolAsync(
-            "planning_task_queue", new JsonObject { ["projectId"] = Canned.ProjectId.ToString()})))!["items"]!
+            "planning_task_queue", new JsonObject { ["projectId"] = Canned.ProjectId.ToString() })))!["items"]!
             .AsArray().Single()!;
         queue["estimateSize"]!.GetValue<string>().ShouldBe("M");
         queue["estimateBand"]!["basis"]!.GetValue<string>().ShouldBe("SizeTable");
