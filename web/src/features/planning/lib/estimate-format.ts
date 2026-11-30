@@ -1,4 +1,5 @@
 import { parseInstant } from "../../../shared/lib/relative-time.ts";
+import { ESTIMATE_SIZES } from "../types.ts";
 import type { EstimateBand, EstimateDisplayMode, EstimateFields } from "@/features/planning/types";
 
 /**
@@ -22,7 +23,8 @@ export interface EstimateView {
   visible: boolean;
 }
 
-const KNOWN_SIZES = new Set(["S", "M", "L", "XL"]);
+// One vocabulary, not a second copy: XS arrived with the server set and this line had to follow it.
+const KNOWN_SIZES = new Set<string>(ESTIMATE_SIZES);
 
 /**
  * Unestimated rows omit the projection keys entirely, so absence — not null — is the signal.

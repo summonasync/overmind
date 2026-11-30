@@ -91,7 +91,7 @@ public class PlanningSetEstimateToolContractTests : McpSessionTestBase
         properties["hours"]!["description"]!.GetValue<string>()
             .ShouldBe("Hours, one decimal, above 0 up to 100000; omit to clear.");
         properties["size"]!["description"]!.GetValue<string>()
-            .ShouldBe("T-shirt size: S, M, L or XL; omit to clear.");
+            .ShouldBe("T-shirt size: XS, S, M, L or XL; omit to clear.");
         properties["bucket"]!["description"]!.GetValue<string>()
             .ShouldBe("Augur bucket key, validated host-side; omit to clear.");
         properties["clear"]!["description"]!.GetValue<string>()
@@ -150,6 +150,22 @@ public class PlanningSetEstimateToolContractTests : McpSessionTestBase
         echo.Select(pair => pair.Key).ToList().ShouldBe(
             ["target", "slug", "status", "version", "estimateHours", "estimateSize", "estimateBucket",
                 "estimatedAt", "estimatedBy", "estimateBand"]);
+    }
+
+    [Fact]
+    public async Task PlanningSetEstimate_XsSize_ReachesTheDoorUntouched()
+    {
+        var response = await Driver.CallToolAsync("planning_set_estimate", new JsonObject
+        {
+            ["projectId"] = Canned.ProjectId.ToString(),
+            ["slug"] = Canned.PlanningSlug,
+            ["size"] = "xs",
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+
+        var submitted = JsonNode.Parse(FindRequest("POST", UpdatePath).Body!)!;
+        submitted["estimateSize"]!.GetValue<string>().ShouldBe("xs");
     }
 
     [Fact]

@@ -33,9 +33,9 @@ internal static class PlanningCliCommands
           task status <guid|alias> --status todo|inProgress|review|done|blocked --log-note text --project <guid>
           feature update <slug> [--title text] [--body-file path] [--priority p0..p3]
               [--lane name] [--code-surfaces glob,glob] --log-note text --project <guid>
-          feature estimate <slug> [--hours n] [--size S|M|L|XL] [--bucket key] [--clear]
+          feature estimate <slug> [--hours n] [--size XS|S|M|L|XL] [--bucket key] [--clear]
               [--log-note text] --project <guid>
-          task estimate <guid|alias> [--feature <slug>] [--hours n] [--size S|M|L|XL]
+          task estimate <guid|alias> [--feature <slug>] [--hours n] [--size XS|S|M|L|XL]
               [--bucket key] [--clear] --project <guid>
               (the flags write the whole triple — an omitted member clears; --clear stands alone)
           directive append <slug> --text text --project <guid>

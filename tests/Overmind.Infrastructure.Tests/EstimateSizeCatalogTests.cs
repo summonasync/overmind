@@ -19,6 +19,9 @@ public class EstimateSizeCatalogTests : IDisposable
 
         var table = await catalog.LoadAsync(CancellationToken.None);
 
+        table.Band("XS")!.Min.ShouldBe(2);
+        table.Band("XS")!.Max.ShouldBe(12);
+        table.Band("XS")!.Typical!.Value.ShouldBe(4);
         table.Band("S")!.Min.ShouldBe(4);
         table.Band("S")!.Max.ShouldBe(24);
         table.Band("M")!.Typical!.Value.ShouldBe(16);
@@ -30,28 +33,60 @@ public class EstimateSizeCatalogTests : IDisposable
     }
 
     [Theory]
-    [InlineData("crud", 8, 16, 32, 56)]
-    [InlineData("ui-std", 8, 16, 32, 64)]
-    [InlineData("ui-custom", 16, 32, 64, 120)]
-    [InlineData("integration", 16, 32, 64, 120)]
-    [InlineData("domain", 24, 48, 96, 160)]
-    [InlineData("migration", 16, 40, 80, 160)]
-    [InlineData("infra", 8, 24, 48, 96)]
-    [InlineData("security", 16, 32, 64, 120)]
-    [InlineData("ba-workshop", 4, 8, 16, 32)]
-    [InlineData("ba-docs", 4, 8, 16, 32)]
-    [InlineData("qa-design", 4, 8, 16, 32)]
-    [InlineData("qa-auto", 8, 16, 32, 64)]
-    [InlineData("qa-manual", 4, 8, 16, 32)]
-    [InlineData("qa-regression", 4, 8, 16, 32)]
-    [InlineData("pm", 4, 8, 16, 32)]
+    [InlineData("crud", 4, 8, 16, 32, 56)]
+    [InlineData("ui-std", 4, 8, 16, 32, 64)]
+    [InlineData("ui-custom", 8, 16, 32, 64, 120)]
+    [InlineData("integration", 8, 16, 32, 64, 120)]
+    [InlineData("domain", 12, 24, 48, 96, 160)]
+    [InlineData("migration", 8, 16, 40, 80, 160)]
+    [InlineData("infra", 4, 8, 24, 48, 96)]
+    [InlineData("security", 8, 16, 32, 64, 120)]
+    [InlineData("ba-workshop", 2, 4, 8, 16, 32)]
+    [InlineData("ba-docs", 2, 4, 8, 16, 32)]
+    [InlineData("qa-design", 2, 4, 8, 16, 32)]
+    [InlineData("qa-auto", 4, 8, 16, 32, 64)]
+    [InlineData("qa-manual", 2, 4, 8, 16, 32)]
+    [InlineData("qa-regression", 2, 4, 8, 16, 32)]
+    [InlineData("pm", 2, 4, 8, 16, 32)]
     public void Defaults_MatchAugurAm30RowByRow(
-        string bucket, double s, double m, double l, double xl)
+        string bucket, double xs, double s, double m, double l, double xl)
     {
+        EstimateSizeCatalog.Defaults.Cell(bucket, "XS").ShouldBe(xs);
         EstimateSizeCatalog.Defaults.Cell(bucket, "S").ShouldBe(s);
         EstimateSizeCatalog.Defaults.Cell(bucket, "M").ShouldBe(m);
         EstimateSizeCatalog.Defaults.Cell(bucket, "L").ShouldBe(l);
         EstimateSizeCatalog.Defaults.Cell(bucket, "XL").ShouldBe(xl);
+    }
+
+    [Theory]
+    [InlineData("crud")]
+    [InlineData("domain")]
+    [InlineData("pm")]
+    [InlineData("infra")]
+    public void Defaults_XsColumn_IsTheHalfOfSForEveryBucket(string bucket) =>
+        EstimateSizeCatalog.Defaults.Cell(bucket, "XS")
+            .ShouldBe(EstimateSizeCatalog.Defaults.Cell(bucket, "S")!.Value / 2);
+
+    [Fact]
+    public void Defaults_OutOfTheBox_XsOnlyResolvesTheColumn()
+    {
+        var band = EstimateResolver.Resolve(null, "XS", null, EstimateSizeCatalog.Defaults);
+
+        band.Basis.ShouldBe(EstimateBandBasis.SizeTable);
+        band.MinHours.ShouldBe(2);
+        band.MaxHours.ShouldBe(12);
+        band.TypicalHours.ShouldBe(4);
+    }
+
+    [Fact]
+    public void Defaults_OutOfTheBox_XsWithBucketIsTheCellNotTheColumn()
+    {
+        var band = EstimateResolver.Resolve(null, "XS", "ui-custom", EstimateSizeCatalog.Defaults);
+
+        band.Basis.ShouldBe(EstimateBandBasis.BucketCell);
+        band.MinHours.ShouldBe(8);
+        band.MaxHours.ShouldBe(8);
+        band.TypicalHours.ShouldBe(8);
     }
 
     [Fact]
@@ -82,7 +117,8 @@ public class EstimateSizeCatalogTests : IDisposable
         await settings.SetAsync(
             SettingKeys.EstimateSizeHours,
             """
-            { "sizes": { "S": { "min": 4, "typical": 8, "max": 24 },
+            { "sizes": { "XS": { "min": 2, "typical": 4, "max": 12 },
+                         "S": { "min": 4, "typical": 8, "max": 24 },
                          "M": { "min": 8, "typical": 16, "max": 48 },
                          "XL": { "min": 32, "typical": 64, "max": 160 } } }
             """,
@@ -98,7 +134,7 @@ public class EstimateSizeCatalogTests : IDisposable
     public void Parse_InvertedColumn_RefusesNamingTheSize() =>
         Refuses(
             """
-            { "sizes": { "S": { "min": 4, "max": 24 }, "M": { "min": 48, "max": 8 },
+            { "sizes": { "XS": { "min": 2, "max": 12 }, "S": { "min": 4, "max": 24 }, "M": { "min": 48, "max": 8 },
                          "L": { "min": 16, "max": 96 }, "XL": { "min": 32, "max": 160 } },
               "buckets": {} }
             """,
@@ -108,7 +144,7 @@ public class EstimateSizeCatalogTests : IDisposable
     public void Parse_TypicalOutsideItsColumn_RefusesNamingTheNumber() =>
         Refuses(
             """
-            { "sizes": { "S": { "min": 4, "max": 24 }, "M": { "min": 8, "typical": 64, "max": 48 },
+            { "sizes": { "XS": { "min": 2, "max": 12 }, "S": { "min": 4, "max": 24 }, "M": { "min": 8, "typical": 64, "max": 48 },
                          "L": { "min": 16, "max": 96 }, "XL": { "min": 32, "max": 160 } },
               "buckets": {} }
             """,
@@ -118,7 +154,7 @@ public class EstimateSizeCatalogTests : IDisposable
     public void Parse_ZeroColumnHours_RefusesBecauseAnEmptyBandIsNotATable() =>
         Refuses(
             """
-            { "sizes": { "S": { "min": 0, "max": 24 }, "M": { "min": 8, "max": 48 },
+            { "sizes": { "XS": { "min": 2, "max": 12 }, "S": { "min": 0, "max": 24 }, "M": { "min": 8, "max": 48 },
                          "L": { "min": 16, "max": 96 }, "XL": { "min": 32, "max": 160 } },
               "buckets": {} }
             """,
@@ -154,7 +190,7 @@ public class EstimateSizeCatalogTests : IDisposable
 
     private const string CompleteSizes =
         """
-        { "sizes": { "S": { "min": 4, "max": 24 }, "M": { "min": 8, "max": 48 },
+        { "sizes": { "XS": { "min": 2, "max": 12 }, "S": { "min": 4, "max": 24 }, "M": { "min": 8, "max": 48 },
                      "L": { "min": 16, "max": 96 }, "XL": { "min": 32, "max": 160 } }
         """;
 
@@ -187,6 +223,7 @@ public class EstimateSizeCatalogTests : IDisposable
         var table = new EstimateSizeTable(
             new Dictionary<string, EstimateSizeBand>
             {
+                ["XS"] = new(1, 2, 3),
                 ["S"] = new(2, 3, 6),
                 ["M"] = new(6, null, 12),
                 ["L"] = new(12, 24, 48),
@@ -194,7 +231,7 @@ public class EstimateSizeCatalogTests : IDisposable
             },
             new Dictionary<string, IReadOnlyDictionary<string, double>>
             {
-                ["crud"] = new Dictionary<string, double> { ["S"] = 3, ["M"] = 7, ["L"] = 13, ["XL"] = 31 },
+                ["crud"] = new Dictionary<string, double> { ["XS"] = 1.5, ["S"] = 3, ["M"] = 7, ["L"] = 13, ["XL"] = 31 },
                 ["pm"] = new Dictionary<string, double> { ["M"] = 5 }
             });
 
@@ -207,6 +244,8 @@ public class EstimateSizeCatalogTests : IDisposable
         await using var verify = _temp.CreateContext();
         var stored = await new EstimateSizeCatalog(new AppSettingsService(verify)).LoadAsync(CancellationToken.None);
 
+        stored.Band("XS")!.Typical!.Value.ShouldBe(2);
+        stored.Cell("crud", "XS").ShouldBe(1.5);
         stored.Band("M")!.Typical.ShouldBeNull();
         stored.Band("M")!.Max.ShouldBe(12);
         stored.Cell("crud", "XL").ShouldBe(31);
@@ -228,6 +267,7 @@ public class EstimateSizeCatalogTests : IDisposable
         var edited = new EstimateSizeTable(
             new Dictionary<string, EstimateSizeBand>
             {
+                ["XS"] = new(2, 4, 12),
                 ["S"] = new(4, 8, 24),
                 ["M"] = new(20, 25, 30),
                 ["L"] = new(16, 32, 96),
@@ -283,6 +323,7 @@ public class EstimateSizeCatalogTests : IDisposable
         new(
             new Dictionary<string, EstimateSizeBand>
             {
+                ["XS"] = new(2, 4, 12),
                 ["S"] = new(min, typical, max),
                 ["M"] = new(8, 16, 48),
                 ["L"] = new(16, 32, 96),

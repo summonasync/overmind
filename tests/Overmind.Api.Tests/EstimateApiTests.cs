@@ -90,7 +90,49 @@ public sealed class EstimateApiTests : IDisposable
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync();
-        body.ShouldContain("S, M, L, XL");
+        body.ShouldContain("XS, S, M, L, XL");
+    }
+
+    [Fact]
+    public async Task PutFeature_XsSize_ResolvesTheXsBandFromTheSeedTable()
+    {
+        var project = await CreateProjectAsync();
+        await CreateFeatureAsync(project.Id, "est-xs", "Est XS");
+
+        var response = await _client.PutAsJsonAsync(FeatureUrl(project.Id, "est-xs"), new
+        {
+            SetEstimate = true,
+            EstimateSize = "xs",
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var row = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        row["estimateSize"]!.GetValue<string>().ShouldBe("XS");
+        var band = row["estimateBand"]!;
+        band["min"]!.GetValue<double>().ShouldBe(2);
+        band["max"]!.GetValue<double>().ShouldBe(12);
+        band["typical"]!.GetValue<double>().ShouldBe(4);
+        band["basis"]!.GetValue<string>().ShouldBe("sizeTable");
+    }
+
+    [Fact]
+    public async Task PutFeature_XsWithBucket_CollapsesToTheSeedCell()
+    {
+        var project = await CreateProjectAsync();
+        await CreateFeatureAsync(project.Id, "est-xs-bucket", "Est XS bucket");
+
+        var response = await _client.PutAsJsonAsync(FeatureUrl(project.Id, "est-xs-bucket"), new
+        {
+            SetEstimate = true,
+            EstimateSize = "XS",
+            EstimateBucket = "domain",
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var band = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["estimateBand"]!;
+        band["min"]!.GetValue<double>().ShouldBe(12);
+        band["typical"]!.GetValue<double>().ShouldBe(12);
+        band["basis"]!.GetValue<string>().ShouldBe("bucketCell");
     }
 
     [Fact]
@@ -392,7 +434,9 @@ public sealed class EstimateApiTests : IDisposable
     public async Task EstimateSizesSettings_GetDefaults_PutMovesTheProjectedBand()
     {
         var defaults = JsonNode.Parse(await _client.GetStringAsync("/api/settings/estimate-sizes"))!;
+        defaults["sizes"]!["XS"]!["typical"]!.GetValue<double>().ShouldBe(4);
         defaults["sizes"]!["M"]!["typical"]!.GetValue<double>().ShouldBe(16);
+        defaults["buckets"]!["ui-custom"]!["XS"]!.GetValue<double>().ShouldBe(8);
         defaults["buckets"]!["ui-custom"]!["M"]!.GetValue<double>().ShouldBe(32);
 
         var project = await CreateProjectAsync();
@@ -408,6 +452,7 @@ public sealed class EstimateApiTests : IDisposable
         {
             Sizes = new Dictionary<string, object>
             {
+                ["XS"] = new { min = 2.0, typical = 4.0, max = 12.0 },
                 ["S"] = new { min = 4.0, typical = 8.0, max = 24.0 },
                 ["M"] = new { min = 8.0, typical = 24.0, max = 48.0 },
                 ["L"] = new { min = 16.0, typical = 32.0, max = 96.0 },
@@ -446,6 +491,7 @@ public sealed class EstimateApiTests : IDisposable
         {
             Sizes = new Dictionary<string, object>
             {
+                ["XS"] = new { min = 2.0, typical = 4.0, max = 12.0 },
                 ["S"] = new { min = 4.0, typical = 8.0, max = 24.0 },
                 ["M"] = new { min = 40.0, typical = 16.0, max = 48.0 },
                 ["L"] = new { min = 16.0, typical = 32.0, max = 96.0 },
@@ -466,6 +512,7 @@ public sealed class EstimateApiTests : IDisposable
         {
             Sizes = new Dictionary<string, object>
             {
+                ["XS"] = new { min = 2.0, typical = 4.0, max = 12.0 },
                 ["S"] = new { min = 4.0, typical = 8.0, max = 24.0 },
                 ["M"] = new { min = 8.0, typical = 16.0, max = 48.0 },
                 ["L"] = new { min = 16.0, typical = 32.0, max = 96.0 },

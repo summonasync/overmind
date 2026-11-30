@@ -164,30 +164,34 @@ public sealed class EstimateSizeCatalog
 
     // Classic hours per size and bucket, verbatim from augur AM-30; editable at runtime
     // through the estimate.sizeHours setting so the numbers stay config, not constants.
+    // The XS column is not from AM-30 — augur stops at S. It is that table's own ×2 grid
+    // run downward: every XS cell is the bucket's S cell halved, mirroring the XS band
+    // (2/4/12) being exactly half the S band (4/8/24).
     private const string DefaultJson = """
         {
           "sizes": {
+            "XS": { "min": 2, "typical": 4, "max": 12 },
             "S": { "min": 4, "typical": 8, "max": 24 },
             "M": { "min": 8, "typical": 16, "max": 48 },
             "L": { "min": 16, "typical": 32, "max": 96 },
             "XL": { "min": 32, "typical": 64, "max": 160 }
           },
           "buckets": {
-            "crud": { "S": 8, "M": 16, "L": 32, "XL": 56 },
-            "ui-std": { "S": 8, "M": 16, "L": 32, "XL": 64 },
-            "ui-custom": { "S": 16, "M": 32, "L": 64, "XL": 120 },
-            "integration": { "S": 16, "M": 32, "L": 64, "XL": 120 },
-            "domain": { "S": 24, "M": 48, "L": 96, "XL": 160 },
-            "migration": { "S": 16, "M": 40, "L": 80, "XL": 160 },
-            "infra": { "S": 8, "M": 24, "L": 48, "XL": 96 },
-            "security": { "S": 16, "M": 32, "L": 64, "XL": 120 },
-            "ba-workshop": { "S": 4, "M": 8, "L": 16, "XL": 32 },
-            "ba-docs": { "S": 4, "M": 8, "L": 16, "XL": 32 },
-            "qa-design": { "S": 4, "M": 8, "L": 16, "XL": 32 },
-            "qa-auto": { "S": 8, "M": 16, "L": 32, "XL": 64 },
-            "qa-manual": { "S": 4, "M": 8, "L": 16, "XL": 32 },
-            "qa-regression": { "S": 4, "M": 8, "L": 16, "XL": 32 },
-            "pm": { "S": 4, "M": 8, "L": 16, "XL": 32 }
+            "crud": { "XS": 4, "S": 8, "M": 16, "L": 32, "XL": 56 },
+            "ui-std": { "XS": 4, "S": 8, "M": 16, "L": 32, "XL": 64 },
+            "ui-custom": { "XS": 8, "S": 16, "M": 32, "L": 64, "XL": 120 },
+            "integration": { "XS": 8, "S": 16, "M": 32, "L": 64, "XL": 120 },
+            "domain": { "XS": 12, "S": 24, "M": 48, "L": 96, "XL": 160 },
+            "migration": { "XS": 8, "S": 16, "M": 40, "L": 80, "XL": 160 },
+            "infra": { "XS": 4, "S": 8, "M": 24, "L": 48, "XL": 96 },
+            "security": { "XS": 8, "S": 16, "M": 32, "L": 64, "XL": 120 },
+            "ba-workshop": { "XS": 2, "S": 4, "M": 8, "L": 16, "XL": 32 },
+            "ba-docs": { "XS": 2, "S": 4, "M": 8, "L": 16, "XL": 32 },
+            "qa-design": { "XS": 2, "S": 4, "M": 8, "L": 16, "XL": 32 },
+            "qa-auto": { "XS": 4, "S": 8, "M": 16, "L": 32, "XL": 64 },
+            "qa-manual": { "XS": 2, "S": 4, "M": 8, "L": 16, "XL": 32 },
+            "qa-regression": { "XS": 2, "S": 4, "M": 8, "L": 16, "XL": 32 },
+            "pm": { "XS": 2, "S": 4, "M": 8, "L": 16, "XL": 32 }
           }
         }
         """;

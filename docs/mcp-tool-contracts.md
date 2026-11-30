@@ -1320,7 +1320,7 @@ or on one of its task artifacts. This is the estimate door for both targets.
 the door sends `setEstimate` with all three fields whenever any estimate argument is present.
 `clear=true` is the explicit null-out of all three and may not be combined with values — a call
 that carries neither values nor `clear` is a contract error, never a silent no-op. The host owns
-the vocabulary (sizes `S|M|L|XL`, the fifteen augur bucket keys, `0 < hours ≤ 100000` with one
+the vocabulary (sizes `XS|S|M|L|XL`, the fifteen augur bucket keys, `0 < hours ≤ 100000` with one
 decimal); the adapter sends the trimmed argument through unchanged and surfaces the host's 400
 naming the allowed set.
 

@@ -12,7 +12,7 @@ public static class EstimateVocabulary
     public const int MaxEstimatedByLength = 128;
     public const string NoEstimate = "no estimate";
 
-    public static readonly IReadOnlyList<string> Sizes = ["S", "M", "L", "XL"];
+    public static readonly IReadOnlyList<string> Sizes = ["XS", "S", "M", "L", "XL"];
 
     public static readonly IReadOnlyList<string> Buckets =
     [
