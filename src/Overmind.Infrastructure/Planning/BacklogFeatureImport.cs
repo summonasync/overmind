@@ -12,4 +12,5 @@ public sealed record BacklogFeatureImport(
     DateTime CreatedAt,
     IReadOnlyList<string> BlockedBy,
     IReadOnlyList<BacklogArtifactImport> Artifacts,
-    IReadOnlyList<BacklogImportSourceFile> SourcePaths);
+    IReadOnlyList<BacklogImportSourceFile> SourcePaths,
+    BacklogEstimateImport? Estimate = null);

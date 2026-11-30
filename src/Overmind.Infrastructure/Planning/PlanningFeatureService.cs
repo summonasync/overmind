@@ -536,7 +536,12 @@ public sealed partial class PlanningFeatureService
             feature = PlanningFeature.Restore(
                 projectId, import.Slug, import.Title, import.Body,
                 import.Status, import.Version, import.CreatedAt, import.CreatedAt,
-                priority: import.Priority);
+                priority: import.Priority,
+                estimateHours: import.Estimate?.Hours,
+                estimateSize: import.Estimate?.Size,
+                estimateBucket: import.Estimate?.Bucket,
+                estimatedAt: import.Estimate?.At,
+                estimatedBy: import.Estimate?.By);
             _db.PlanningFeatures.Add(feature);
             await AssignQueueTailAsync(feature, ct);
             featureCreated = true;
@@ -561,6 +566,10 @@ public sealed partial class PlanningFeatureService
             {
                 feature.SetPriority(import.Priority);
             }
+
+            feature.RestoreEstimate(
+                import.Estimate?.Hours, import.Estimate?.Size, import.Estimate?.Bucket,
+                import.Estimate?.At, import.Estimate?.By);
         }
 
         var artifactsCreated = 0;
@@ -600,7 +609,12 @@ public sealed partial class PlanningFeatureService
                     feature.Id, artifact.Kind, artifact.Status, artifact.Review, artifact.Body,
                     artifact.Order, artifact.FrozenAt, version: 1, artifact.CreatedAt, artifact.CreatedAt,
                     preservedFrontmatter: PreservedFrontmatterJson.Serialize(artifact.Preserved),
-                    brief: artifact.Brief);
+                    brief: artifact.Brief,
+                    estimateHours: artifact.Estimate?.Hours,
+                    estimateSize: artifact.Estimate?.Size,
+                    estimateBucket: artifact.Estimate?.Bucket,
+                    estimatedAt: artifact.Estimate?.At,
+                    estimatedBy: artifact.Estimate?.By);
                 _db.PlanningArtifacts.Add(restored);
                 if (artifact.Kind == PlanningArtifactKind.Task)
                 {
@@ -661,7 +675,11 @@ public sealed partial class PlanningFeatureService
                 existing.SetBrief(artifact.Brief);
             }
 
-            if (bodyChanged || reviewChanged || statusChanged || preservedChanged || briefChanged)
+            var estimateChanged = existing.RestoreEstimate(
+                artifact.Estimate?.Hours, artifact.Estimate?.Size, artifact.Estimate?.Bucket,
+                artifact.Estimate?.At, artifact.Estimate?.By);
+
+            if (bodyChanged || reviewChanged || statusChanged || preservedChanged || briefChanged || estimateChanged)
             {
                 artifactsUpdated++;
             }

@@ -15,4 +15,5 @@ public sealed record BacklogArtifactImport(
     int? ReassignedFrom = null,
     IReadOnlyDictionary<string, string>? Preserved = null,
     string? Brief = null,
-    IReadOnlyList<string>? DependsOn = null);
+    IReadOnlyList<string>? DependsOn = null,
+    BacklogEstimateImport? Estimate = null);

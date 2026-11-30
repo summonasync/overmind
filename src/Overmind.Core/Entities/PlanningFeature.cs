@@ -70,7 +70,12 @@ public sealed class PlanningFeature
         int version,
         DateTime createdAt,
         DateTime updatedAt,
-        FeaturePriority priority = FeaturePriority.P2)
+        FeaturePriority priority = FeaturePriority.P2,
+        double? estimateHours = null,
+        string? estimateSize = null,
+        string? estimateBucket = null,
+        DateTime? estimatedAt = null,
+        string? estimatedBy = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(slug);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -86,7 +91,12 @@ public sealed class PlanningFeature
             Priority = priority,
             Version = version,
             CreatedAt = createdAt,
-            UpdatedAt = updatedAt
+            UpdatedAt = updatedAt,
+            EstimateHours = estimateHours,
+            EstimateSize = estimateSize,
+            EstimateBucket = estimateBucket,
+            EstimatedAt = estimatedAt,
+            EstimatedBy = estimatedBy
         };
     }
 
@@ -378,6 +388,32 @@ public sealed class PlanningFeature
         AppendLog(EstimateChangeNote.For(from, to, author), source);
         return true;
     }
+
+    // Import restores the columns verbatim — no vocabulary validation, no log line: the mirror
+    // is a projection of an already-validated board, and an estimate stamp with sub-second
+    // precision must not read as a change once the frontmatter truncated it to seconds.
+    public bool RestoreEstimate(
+        double? hours, string? size, string? bucket, DateTime? at, string? by)
+    {
+        if (hours == EstimateHours &&
+            string.Equals(size, EstimateSize, StringComparison.Ordinal) &&
+            string.Equals(bucket, EstimateBucket, StringComparison.Ordinal) &&
+            SameSecond(at, EstimatedAt) &&
+            string.Equals(by, EstimatedBy, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        EstimateHours = hours;
+        EstimateSize = size;
+        EstimateBucket = bucket;
+        EstimatedAt = at;
+        EstimatedBy = by;
+        return true;
+    }
+
+    internal static bool SameSecond(DateTime? left, DateTime? right) =>
+        left?.Ticks / TimeSpan.TicksPerSecond == right?.Ticks / TimeSpan.TicksPerSecond;
 
     private static string PinChangedNote(string? branch, string? worktreePath)
     {

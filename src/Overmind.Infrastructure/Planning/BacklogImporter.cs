@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Overmind.Core;
 using Overmind.Infrastructure.Materialization;
@@ -20,11 +21,29 @@ public sealed class BacklogImporter
         "priority"
     };
 
+    private static readonly string[] EstimateKeys =
+    [
+        FrontmatterKeyRegistry.EstimateHoursKey,
+        FrontmatterKeyRegistry.EstimateSizeKey,
+        FrontmatterKeyRegistry.EstimateBucketKey,
+        FrontmatterKeyRegistry.EstimatedAtKey,
+        FrontmatterKeyRegistry.EstimatedByKey
+    ];
+
     private static readonly HashSet<string> FeatureStructuralKeys =
         new(StructuralKeys, StringComparer.OrdinalIgnoreCase) { FrontmatterKeyRegistry.DependenciesKey };
 
     private static readonly HashSet<string> TaskStructuralKeys =
         new(StructuralKeys, StringComparer.OrdinalIgnoreCase) { FrontmatterKeyRegistry.DependenciesKey };
+
+    static BacklogImporter()
+    {
+        foreach (var key in EstimateKeys)
+        {
+            FeatureStructuralKeys.Add(key);
+            TaskStructuralKeys.Add(key);
+        }
+    }
 
     private readonly PlanningFeatureService _features;
     private readonly FrontmatterKeyRegistry _keys;
@@ -347,7 +366,101 @@ public sealed class BacklogImporter
             ResolveCreatedAt(fields, featurePath, featureRelative, notes),
             ParseBlockedBy(Raw(fields, FrontmatterKeyRegistry.DependenciesKey)),
             artifacts,
-            sourcePaths);
+            sourcePaths,
+            ParseEstimate(fields, featureRelative, notes));
+    }
+
+    // The renderer writes these five keys only together with a non-empty estimate, so the parse
+    // mirrors it: rows carrying no estimate value at all import as none, a malformed value
+    // drops to null with a report line instead of failing the whole folder.
+    private static BacklogEstimateImport? ParseEstimate(
+        IReadOnlyDictionary<string, string> fields, string relative, BacklogImportNotes notes)
+    {
+        double? hours = null;
+        var hoursRaw = Raw(fields, FrontmatterKeyRegistry.EstimateHoursKey);
+        if (hoursRaw is not null)
+        {
+            if (double.TryParse(hoursRaw, CultureInfo.InvariantCulture, out var parsed))
+            {
+                try
+                {
+                    hours = EstimateVocabulary.ValidateHours(parsed);
+                }
+                catch (PlanningException)
+                {
+                    notes.Skipped.Add($"invalid estimate_hours '{hoursRaw}' in {relative}, ignored");
+                }
+            }
+            else
+            {
+                notes.Skipped.Add($"invalid estimate_hours '{hoursRaw}' in {relative}, ignored");
+            }
+        }
+
+        string? size = null;
+        var sizeRaw = Raw(fields, FrontmatterKeyRegistry.EstimateSizeKey);
+        if (sizeRaw is not null)
+        {
+            try
+            {
+                size = EstimateVocabulary.NormalizeSize(sizeRaw);
+            }
+            catch (PlanningException)
+            {
+                notes.Skipped.Add($"invalid estimate_size '{sizeRaw}' in {relative}, ignored");
+            }
+        }
+
+        string? bucket = null;
+        var bucketRaw = Raw(fields, FrontmatterKeyRegistry.EstimateBucketKey);
+        if (bucketRaw is not null)
+        {
+            try
+            {
+                bucket = EstimateVocabulary.NormalizeBucket(bucketRaw);
+            }
+            catch (PlanningException)
+            {
+                notes.Skipped.Add($"invalid estimate_bucket '{bucketRaw}' in {relative}, ignored");
+            }
+        }
+
+        if (EstimateVocabulary.IsEmpty(hours, size, bucket))
+        {
+            return null;
+        }
+
+        DateTime? at = null;
+        var atRaw = Raw(fields, FrontmatterKeyRegistry.EstimatedAtKey);
+        if (atRaw is not null)
+        {
+            if (DateTime.TryParse(
+                    atRaw, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var stamp))
+            {
+                at = stamp;
+            }
+            else
+            {
+                notes.Skipped.Add($"invalid estimated_at '{atRaw}' in {relative}, ignored");
+            }
+        }
+
+        var byRaw = Raw(fields, FrontmatterKeyRegistry.EstimatedByKey);
+        string? by = null;
+        if (byRaw is not null)
+        {
+            try
+            {
+                by = EstimateVocabulary.NormalizeEstimatedBy(byRaw);
+            }
+            catch (PlanningException)
+            {
+                notes.Skipped.Add($"invalid estimated_by '{byRaw}' in {relative}, ignored");
+            }
+        }
+
+        return new BacklogEstimateImport(hours, size, bucket, at, by);
     }
 
     private static string? ResolveNextStep(PlanningMaterialization? strategy, int trackedFiles)
@@ -436,7 +549,8 @@ public sealed class BacklogImporter
             reassignedFrom,
             preserved,
             Raw(fields, "brief"),
-            ParseBlockedBy(Raw(fields, FrontmatterKeyRegistry.DependenciesKey)));
+            ParseBlockedBy(Raw(fields, FrontmatterKeyRegistry.DependenciesKey)),
+            ParseEstimate(fields, relative, notes));
     }
 
     private static async Task<SourceRead?> TryReadAsync(

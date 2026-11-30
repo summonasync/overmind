@@ -142,7 +142,12 @@ public sealed class PlanningArtifact
         DateTime createdAt,
         DateTime updatedAt,
         string? preservedFrontmatter = null,
-        string? brief = null)
+        string? brief = null,
+        double? estimateHours = null,
+        string? estimateSize = null,
+        string? estimateBucket = null,
+        DateTime? estimatedAt = null,
+        string? estimatedBy = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
 
@@ -177,7 +182,12 @@ public sealed class PlanningArtifact
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
             ContentUpdatedAt = updatedAt,
-            PreservedFrontmatter = preservedFrontmatter
+            PreservedFrontmatter = preservedFrontmatter,
+            EstimateHours = estimateHours,
+            EstimateSize = estimateSize,
+            EstimateBucket = estimateBucket,
+            EstimatedAt = estimatedAt,
+            EstimatedBy = estimatedBy
         };
     }
 
@@ -531,6 +541,26 @@ public sealed class PlanningArtifact
         var now = DateTime.UtcNow;
         EstimatedAt = EstimateVocabulary.IsEmpty(nextHours, nextSize, nextBucket) ? null : now;
         UpdatedAt = now;
+        return true;
+    }
+
+    public bool RestoreEstimate(
+        double? hours, string? size, string? bucket, DateTime? at, string? by)
+    {
+        if (hours == EstimateHours &&
+            string.Equals(size, EstimateSize, StringComparison.Ordinal) &&
+            string.Equals(bucket, EstimateBucket, StringComparison.Ordinal) &&
+            PlanningFeature.SameSecond(at, EstimatedAt) &&
+            string.Equals(by, EstimatedBy, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        EstimateHours = hours;
+        EstimateSize = size;
+        EstimateBucket = bucket;
+        EstimatedAt = at;
+        EstimatedBy = by;
         return true;
     }
 
