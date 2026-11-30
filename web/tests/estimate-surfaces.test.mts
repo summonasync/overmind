@@ -489,3 +489,119 @@ test("both feature edit affordances write through the one builder, no other door
     "the priority select sends priority only",
   );
 });
+
+// 281: the size door became a band the owner pokes. Rendered through react-dom/server (no DOM here),
+// so the interactive rules are pinned on the two exported helpers the buttons call.
+const { EstimateSizeBand, sizeBandClick, sizeBandStep } = await jiti.import(
+  "../src/features/planning/components/estimate-size-band.tsx",
+);
+
+const count = (haystack: string, needle: string) => haystack.split(needle).length - 1;
+
+const renderBand = (value: string | null) =>
+  renderToStaticMarkup(
+    React.createElement(EstimateSizeBand, {
+      label: "Size",
+      id: "feature-estimate-size",
+      value,
+      onChange: () => {},
+    }),
+  );
+
+test("the band is a radiogroup of exactly four shirts with one tab stop", () => {
+  const html = renderBand("M");
+  assert.equal(count(html, 'role="radiogroup"'), 1, html.slice(0, 240));
+  assert.equal(count(html, 'role="radio"'), 4, "S, M, L and XL, nothing else");
+  assert.equal(count(html, "<svg"), 4, "every shirt carries the icon");
+  assert.equal(count(html, "<button"), 4, "buttons, so Enter and Space activate natively");
+  assert.equal(count(html, 'type="button"'), 4, "never a form submit");
+  assert.equal(count(html, 'aria-checked="true"'), 1, "one lit shirt at most");
+  assert.equal(count(html, 'tabindex="0"'), 1, "roving tab stop, the rest reach only by arrow");
+  assert.match(html, /aria-labelledby="[^"]+"/, "the group reads its own label");
+  assert.ok(html.includes(">M<"), "the letters render for the eye, the icon for the shape");
+
+  const empty = renderBand(null);
+  assert.equal(count(empty, 'aria-checked="true"'), 0, "an unset band lights nothing");
+  assert.equal(count(empty, 'tabindex="0"'), 1, "and still answers to Tab through the first shirt");
+});
+
+test("the band borrows the board chip tones and never reaches for a danger color", () => {
+  const html = renderBand("L");
+  const chip = source("../src/features/planning/components/board-filter-chip.tsx");
+  assert.ok(chip.includes("border-primary bg-primary/10 text-primary"), "the chip pair the band copies");
+  assert.ok(html.includes("border-primary bg-primary/10 text-primary"), "active tone is the chip's own");
+  assert.ok(html.includes("border-border text-muted hover:border-border-strong hover:text-foreground"));
+  assert.ok(!html.includes("danger"), "a size is never an alarm");
+});
+
+test("clicking the lit shirt empties the band, clicking another moves the light", () => {
+  assert.equal(sizeBandClick(null, "M"), "M");
+  assert.equal(sizeBandClick("M", "M"), null, "re-click clears — the owner's ask");
+  assert.equal(sizeBandClick("M", "XL"), "XL");
+  assert.equal(sizeBandClick("XL", "XL"), null);
+});
+
+test("arrows wrap the band, Home and End jump, any other key leaves the group alone", () => {
+  assert.equal(sizeBandStep("XL", "ArrowRight"), "S", "the band wraps forward");
+  assert.equal(sizeBandStep("S", "ArrowLeft"), "XL", "and backward");
+  assert.equal(sizeBandStep("S", "ArrowDown"), "M");
+  assert.equal(sizeBandStep("M", "ArrowUp"), "S");
+  assert.equal(sizeBandStep("M", "Home"), "S");
+  assert.equal(sizeBandStep("M", "End"), "XL");
+  assert.equal(sizeBandStep("S", "Tab"), null, "Tab must still leave the form");
+  assert.equal(sizeBandStep("S", "Enter"), null, "Enter belongs to the button, not the step math");
+});
+
+test("a band pick and a band clear both reach the wire under the estimate flag", async () => {
+  const picked = await updateWirePayload(
+    estimateFormUpdate({
+      slug: "042-demo",
+      title: "Demo",
+      body: "# Demo",
+      priority: "p2",
+      setEstimate: true,
+      estimateHours: null,
+      estimateSize: "M",
+      estimateBucket: null,
+    }),
+  );
+  assert.equal(picked.setEstimate, true);
+  assert.equal(picked.estimateSize, "M");
+  assert.equal(picked.estimateHours, null);
+  assert.equal(picked.body, null, "the band does not resurrect the 280 body bug");
+
+  const cleared = await updateWirePayload(
+    estimateFormUpdate({
+      slug: "042-demo",
+      title: "Demo",
+      body: "# Demo",
+      priority: "p2",
+      setEstimate: true,
+      estimateHours: null,
+      estimateSize: null,
+      estimateBucket: null,
+    }),
+  );
+  assert.equal(cleared.setEstimate, true);
+  assert.equal("estimateSize" in cleared, true, "a clear rides as an explicit null, never an omitted key");
+  assert.equal(cleared.estimateSize, null);
+});
+
+test("the form mounts the band where the size combobox was, and keeps it touched", () => {
+  const form = source("../src/features/planning/components/feature-form.tsx");
+  const mounted = /<EstimateSizeBand[\s\S]*?\/>/.exec(form);
+  assert.ok(mounted, "the band is the size control now");
+  assert.ok(mounted[0].includes('id="feature-estimate-size"'), "the accessible handle did not change");
+  assert.ok(mounted[0].includes("value={bandSize}"), "the band reads the stored size");
+  assert.ok(mounted[0].includes('setSize(next ?? "")'), "a clear maps back to the empty state the triple reads");
+  assert.ok(mounted[0].includes("setEstimateTouched(true)"), "any band move commits the triple");
+  assert.ok(!form.includes('<option value="">unset</option>'), "the combobox option is gone");
+
+  const band = source("../src/features/planning/components/estimate-size-band.tsx");
+  assert.ok(band.includes('role="radiogroup"'), "radiogroup semantics");
+  assert.ok(band.includes("aria-checked"), "and per-shirt checked state");
+  assert.ok(
+    band.includes("event.preventDefault()"),
+    "arrows must not scroll the modal while they move the light",
+  );
+});
