@@ -363,6 +363,42 @@ notification again — a fresh reply re-stamps `RepliedAt` and re-queues it.
 
 **Parking recipe (227)** — stepping away mid-feature: `planning_unclaim(slug)` with the park note AS the logNote ("parked: <where it stands, what is next>"). The feature keeps its phase — an awaiting-human feature stays awaiting-human, nothing reads a parked feature as active work. When the holder's session ENDS (adapter shutdown), the claim projects `released` instead of `stale`; released and stale are equally take-over-able via `planning_claim_feature` — pick up a released claim the same way, no ceremony change.
 
+## Estimates (275)
+
+Features and task artifacts carry an effort triple — `hours` / `size` / `bucket` — as scheduling
+metadata, not as gated content. One door: `planning_set_estimate` (CLI twins `feature estimate
+{slug}`, `task estimate {alias|guid}`). Never raw HTTP, never a body edit. The write replaces the
+whole triple — a member you omit is cleared, `clear=true` nulls all three and cannot be combined
+with values, and a call carrying neither is a contract error, not a silent no-op.
+
+- **When** — the orchestrator sets `size` + `bucket` on every task at plan decomposition
+  (`planning_upsert_tasks` items carry `setEstimate`/`estimateHours`/`estimateSize`/`estimateBucket`,
+  so tasks and estimates land in one write) and may refine at task close. A feature row holds its
+  own number — an explicit rollup or the owner's/BA's figure; nothing sums the tasks for you. Fitting
+  the number to reality after the fact is forbidden: every move composes
+  `estimate updated: <old> → <new> by <alias>` into the feature log by itself, so a quiet
+  re-estimate costs a visible line.
+- **Vocabulary** — sizes `XS|S|M|L|XL`, host-validated; anything bigger than XL is split into more
+  rows, there is no XXL (augur AM-31). Buckets are the closed fifteen: `crud`, `ui-std`,
+  `ui-custom`, `integration`, `domain`, `migration`, `infra`, `security`, `ba-workshop`, `ba-docs`,
+  `qa-design`, `qa-auto`, `qa-manual`, `qa-regression`, `pm`. Hours above 0, up to 100000, one
+  decimal — an estimate is not a measurement.
+- **Semantics** — `size` judges CLASSIC effort, never the AI-assisted one (augur AM-32; the AI part
+  is the `k` coefficient and it lives in the augur lane, not on the board). `hours` win over `size`
+  when both are written (band `basis: hours`). `bucket` only sharpens a size: `table[bucket][size]`
+  collapses the band to a single number (`basis: bucketCell`); a bucket without a size bands nothing.
+- **Bands are read, never computed** — `estimateBand` (`min`/`max`/`typical`/`basis`) comes back on
+  the echo and rides `planning_list_features`, `planning_task_queue`, `planning_read_feature` and
+  `planning_read_artifact`; it is null while the row carries no estimate. Adding up or extrapolating
+  hours agent-side is inventing numbers — read the key or say "no estimate".
+- **Nothing gates on it** — no status move, transition, review gate or health check reads an
+  estimate. `unestimated` is a legal state everywhere (271 precedent), and estimating a task leaves
+  its body, version and status untouched — a validated artifact is never demoted by an estimate.
+- **Claim-locked** — an estimate write is a feature mutation: foreign live holder → 409 naming the
+  holder (see Claims workflow). `logNote` is accepted on the feature target only and refused on a
+  task target, whose old → new line the door already writes; a separate why goes to
+  `planning_append_log`.
+
 ## Sub-Agent Briefing Contract (MANDATORY)
 
 Sub-agents in this crew's runtimes inherit the host's overmind transport — MCP tools, or the
@@ -396,7 +432,7 @@ Output lands ONLY in the spec artifact — never in side files.
 
 **Plan decomposition** (replaces superpowers:writing-plans). Tasks are small (one concern each),
 name exact file paths, and every task carries a verification step in `<acceptance-criteria>`
-(a command, a test, an observable behavior). If a task has no verifiable AC — split it further.
+(a command, a test, an observable behavior). If a task has no verifiable AC — split it further. Each new task also gets its `size` + `bucket` in the same write — see **Estimates**.
 
 **Root-cause-first debugging** (replaces superpowers:systematic-debugging). No fix without a
 reproduced root cause written into the task's `<obstacles>` or the bug intake artifact.
