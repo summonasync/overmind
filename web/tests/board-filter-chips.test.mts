@@ -4,6 +4,7 @@ import {
   EMPTY_BOARD_FILTERS,
   filterBoardItems,
   parseBoardFilters,
+  setBoardSort,
   toggleBoardFastChip,
   toggleBoardPriorityFilter,
   toggleBoardStatusFilter,
@@ -125,7 +126,11 @@ test("chip state survives a url round-trip", () => {
       hideDone: false,
       blockedOnly: true,
       attentionOnly: true,
+      unestimatedOnly: false,
+      sort: "queue",
     },
+    toggleBoardFastChip(EMPTY_BOARD_FILTERS, "noEstimate"),
+    setBoardSort(EMPTY_BOARD_FILTERS, "estimate"),
   ];
   for (const shape of shapes) {
     const params = new URLSearchParams("project=abc");

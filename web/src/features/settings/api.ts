@@ -1,6 +1,8 @@
 import { apiGet, apiPost, apiPut } from "@/shared/api/client";
 import type { VectorSearchHealth } from "@/shared/api/types";
 import type {
+  EstimateSizesResponse,
+  EstimateSizesUpdate,
   HumanDigestSettingsValues,
   ReindexReport,
   SettingsFormValues,
@@ -12,6 +14,18 @@ import type {
 
 export function getSettings(): Promise<SettingsResponse> {
   return apiGet<SettingsResponse>("/settings");
+}
+
+export function getEstimateSizes(): Promise<EstimateSizesResponse> {
+  return apiGet<EstimateSizesResponse>("/settings/estimate-sizes");
+}
+
+// The door replaces the whole table, so a size-only edit still echoes the bucket overlay it read.
+export function updateEstimateSizes(values: EstimateSizesUpdate): Promise<EstimateSizesResponse> {
+  return apiPut<EstimateSizesResponse>("/settings/estimate-sizes", {
+    sizes: values.sizes,
+    buckets: values.buckets ?? null,
+  });
 }
 
 export function updateSettings(values: SettingsFormValues): Promise<UpdateSettingsResponse> {

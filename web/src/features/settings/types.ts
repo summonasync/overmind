@@ -81,3 +81,20 @@ export interface ReindexReport {
   indexed: number;
   failed: number;
 }
+
+/** One row of the global size→hours table; typical is optional — the resolver takes the midpoint. */
+export interface EstimateSizeBand {
+  min: number;
+  typical: number | null;
+  max: number;
+}
+
+export interface EstimateSizesResponse {
+  sizes: Record<string, EstimateSizeBand>;
+  buckets: Record<string, Record<string, number>>;
+}
+
+export interface EstimateSizesUpdate {
+  sizes: Record<string, EstimateSizeBand>;
+  buckets?: Record<string, Record<string, number>>;
+}

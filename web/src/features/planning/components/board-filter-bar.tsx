@@ -8,6 +8,7 @@ import { BoardFastChips } from "@/features/planning/components/board-fast-chips"
 import { BoardSearchInput } from "@/features/planning/components/board-search-input";
 import {
   BOARD_ARTIFACT_FILTERS,
+  setBoardSort,
   toggleBoardFastChip,
   toggleBoardPriorityFilter,
   toggleBoardStatusFilter,
@@ -17,6 +18,7 @@ import { FEATURE_PRIORITIES, PLANNING_FEATURE_STATUSES } from "@/features/planni
 import type {
   PlanningBoardArtifactFilter,
   PlanningBoardFilters,
+  PlanningBoardSort,
 } from "@/features/planning/lib/board-filters";
 import type { BoardSearchController } from "@/features/planning/lib/use-board-search";
 
@@ -142,6 +144,22 @@ export function BoardFilterBar({ search }: BoardFilterBarProps) {
             <span className="sr-only">(features where you are the next actor)</span>
           </BoardFilterChip>
         </div>
+
+        <label className="flex items-center gap-1.5 text-xs text-muted">
+          Order
+          <Select
+            size="sm"
+            aria-label="Board order"
+            value={filters.sort}
+            onChange={(event) => setFilters(setBoardSort(filters, event.target.value as PlanningBoardSort))}
+          >
+            <option value="queue">queue</option>
+            <option value="estimate">typical hours ↓</option>
+          </Select>
+          <span className="sr-only">
+            (typical hours sorts by the estimate band the server resolved; unestimated cards stay last)
+          </span>
+        </label>
       </div>
     </div>
   );

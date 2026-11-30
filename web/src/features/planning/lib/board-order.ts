@@ -1,8 +1,9 @@
 import type {
   PlanningFeatureBoardItem,
   PlanningFeaturePriority,
-} from "@/features/planning/types";
-import { FEATURE_PRIORITIES } from "@/features/planning/types";
+} from "../types.ts";
+import { FEATURE_PRIORITIES } from "../types.ts";
+import { typicalHours } from "./estimate-format.ts";
 
 export function compareBoardItems(a: PlanningFeatureBoardItem, b: PlanningFeatureBoardItem): number {
   return (
@@ -10,6 +11,29 @@ export function compareBoardItems(a: PlanningFeatureBoardItem, b: PlanningFeatur
     a.queuePosition - b.queuePosition ||
     a.slug.localeCompare(b.slug)
   );
+}
+
+/**
+ * Heaviest first by the resolved typical hours the server put on the row; unestimated rows sink
+ * and keep their queue order among themselves. No client-side estimate arithmetic — the number is
+ * read straight off `estimateBand.typical`.
+ */
+export function compareBoardItemsByEstimate(
+  a: PlanningFeatureBoardItem,
+  b: PlanningFeatureBoardItem,
+): number {
+  const left = typicalHours(a);
+  const right = typicalHours(b);
+  if (left === null && right === null) {
+    return compareBoardItems(a, b);
+  }
+  if (left === null) {
+    return 1;
+  }
+  if (right === null) {
+    return -1;
+  }
+  return right - left || compareBoardItems(a, b);
 }
 
 export function queueBandSlugs(

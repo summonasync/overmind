@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Sigma } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { cn } from "@/shared/lib/cn";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -10,12 +11,16 @@ import { LoadingState } from "@/shared/ui/loading-state";
 import { PageHeader } from "@/shared/ui/page-header";
 import {
   FeatureClaimChip,
+  formatBandSum,
+  bandSumTooltip,
+  sumEstimateBands,
   usePlanningBoard,
 } from "@/features/planning";
 import type { PlanningFeatureBoardItem, PlanningFeatureStatus } from "@/features/planning";
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import { formatFeatureNumber } from "@/shared/lib/feature-number";
 import type { ProjectNumbering } from "@/shared/lib/feature-number";
-import { useProjectNumbering } from "@/features/projects";
+import { useProjectEstimateDisplay, useProjectNumbering } from "@/features/projects";
 import { LaneCard } from "@/features/lanes/components/lane-card";
 import { LaneDeleteDialog } from "@/features/lanes/components/lane-delete-dialog";
 import { LaneEditDialog } from "@/features/lanes/components/lane-edit-dialog";
@@ -65,9 +70,16 @@ interface UnlanedFeatureRowProps {
   numbering: ProjectNumbering;
   item: PlanningFeatureBoardItem;
   dropMessage: string | null;
+  estimateDisplay: EstimateDisplayMode;
 }
 
-function UnlanedFeatureRow({ projectId, numbering, item, dropMessage }: UnlanedFeatureRowProps) {
+function UnlanedFeatureRow({
+  projectId,
+  numbering,
+  item,
+  dropMessage,
+  estimateDisplay,
+}: UnlanedFeatureRowProps) {
   return (
     <li className="flex flex-col gap-1">
       <LaneDraggableCard slug={item.slug} fromLane={null}>
@@ -89,6 +101,8 @@ function UnlanedFeatureRow({ projectId, numbering, item, dropMessage }: UnlanedF
               href={featureHref(projectId, item.slug)}
               claimAlias={item.claimedByAlias}
               claimState={item.claimState}
+              estimate={item}
+              estimateDisplay={estimateDisplay}
               claim={<FeatureClaimChip item={item} />}
             >
               <FeatureLaneActions projectId={projectId} slug={item.slug} currentLane={null} />
@@ -105,6 +119,7 @@ export function LaneBoard() {
   const searchParams = useSearchParams();
   const projectId = searchParams?.get("project") ?? "";
   const numbering = useProjectNumbering(projectId);
+  const estimateDisplay = useProjectEstimateDisplay(projectId);
   const [statusFilter, setStatusFilter] = useState<ReadonlySet<PlanningFeatureStatus>>(new Set());
   const [deletingLane, setDeletingLane] = useState<LaneRow | null>(null);
   const [editingLane, setEditingLane] = useState<LaneRow | null>(null);
@@ -167,6 +182,8 @@ export function LaneBoard() {
       ),
     [features, statusFilter],
   );
+  const poolTotal = sumEstimateBands(unlaned);
+  const poolTotalText = formatBandSum(poolTotal);
 
   if (!projectId) {
     return (
@@ -268,6 +285,7 @@ export function LaneBoard() {
                 blockReason={dragged === null ? null : laneDropBlockReason(lane, dragged.slug)}
                 draggedSlug={dragged?.slug ?? null}
                 dropError={drop.dropError}
+                estimateDisplay={estimateDisplay}
                 onEdit={setEditingLane}
                 onDelete={setDeletingLane}
               />
@@ -279,6 +297,16 @@ export function LaneBoard() {
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-foreground">Without lane</h2>
             <Badge>{unlaned.length}</Badge>
+            {poolTotalText !== null ? (
+              <span
+                data-lane-estimate-total={poolTotalText}
+                className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+                title={bandSumTooltip(poolTotal)}
+              >
+                <Sigma size={11} aria-hidden />
+                {poolTotalText}
+              </span>
+            ) : null}
           </div>
           {boardLoading ? (
             <LoadingState label="Loading board…" />
@@ -303,6 +331,7 @@ export function LaneBoard() {
                         numbering={numbering}
                         item={item}
                         dropMessage={drop.dropError?.slug === item.slug ? drop.dropError.message : null}
+                        estimateDisplay={estimateDisplay}
                       />
                     ))}
                   </ul>

@@ -81,6 +81,7 @@ export function updateClaimSettings(
   return apiPut<ClaimSettingsResponse>(`/projects/${id}/claim-settings`, {
     claimStaleThresholdMinutes: values.claimStaleThresholdMinutes,
     agentNamingRules: values.agentNamingRules,
+    estimateDisplay: values.estimateDisplay,
   });
 }
 

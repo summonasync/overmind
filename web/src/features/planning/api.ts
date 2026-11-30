@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut } from "@/shared/api/client";
 import type {
   CreatePlanningArtifactValues,
+  EstimateWriteValues,
   PlanningArtifactResponse,
   PlanningArtifactStatus,
   PlanningArtifactVersionResponse,
@@ -38,6 +39,7 @@ export function createPlanningFeature(
     title: values.title,
     body: values.body.trim().length > 0 ? values.body : null,
     priority: values.priority,
+    ...estimateWrite(values),
   });
 }
 
@@ -52,7 +54,24 @@ export function updatePlanningFeature(
     status: values.status ?? null,
     priority: values.priority ?? null,
     lane: values.lane ?? null,
+    ...estimateWrite(values),
   });
+}
+
+/**
+ * Absent flag means "hands off the estimate": the server reads an explicit null exactly like a
+ * clear, so the triple only rides the wire when the form actually touched an estimate input.
+ */
+function estimateWrite(values: EstimateWriteValues): Record<string, unknown> {
+  if (values.setEstimate !== true) {
+    return {};
+  }
+  return {
+    setEstimate: true,
+    estimateHours: values.estimateHours ?? null,
+    estimateSize: values.estimateSize ?? null,
+    estimateBucket: values.estimateBucket ?? null,
+  };
 }
 
 export function deletePlanningFeature(projectId: string, slug: string): Promise<void> {

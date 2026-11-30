@@ -8,8 +8,11 @@ import { Input } from "@/shared/ui/input";
 import { MarkdownEditor } from "@/shared/ui/markdown-editor";
 import { Select } from "@/shared/ui/select";
 import { slugPreview } from "@/features/planning/lib/slug-preview";
-import { FEATURE_PRIORITIES } from "@/features/planning/types";
+import { formatEstimatedAt } from "@/features/planning/lib/estimate-format";
+import { DEFAULT_ESTIMATE_DISPLAY, type EstimateDisplayMode } from "@/shared/lib/estimate-display";
+import { ESTIMATE_BUCKETS, ESTIMATE_SIZES, FEATURE_PRIORITIES } from "@/features/planning/types";
 import type {
+  EstimateSize,
   PlanningFeatureFormValues,
   PlanningFeaturePriority,
   PlanningFeatureResponse,
@@ -29,18 +32,38 @@ interface FeatureFormProps {
   pending: boolean;
   error: Error | null;
   takenSlugs?: readonly string[];
+  estimateDisplay?: EstimateDisplayMode;
   onSubmit: (values: PlanningFeatureFormValues) => void;
   onCancel: () => void;
 }
 
-export function FeatureForm({ initial, pending, error, takenSlugs = [], onSubmit, onCancel }: FeatureFormProps) {
+const MAX_ESTIMATE_HOURS = 100_000;
+
+export function FeatureForm({
+  initial,
+  pending,
+  error,
+  takenSlugs = [],
+  estimateDisplay = DEFAULT_ESTIMATE_DISPLAY,
+  onSubmit,
+  onCancel,
+}: FeatureFormProps) {
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
   const [priority, setPriority] = useState<PlanningFeaturePriority>(initial?.priority ?? "p2");
+  const [hours, setHours] = useState(
+    initial?.estimateHours === null || initial?.estimateHours === undefined
+      ? ""
+      : String(initial.estimateHours),
+  );
+  const [size, setSize] = useState<string>(initial?.estimateSize ?? "");
+  const [bucket, setBucket] = useState<string>(initial?.estimateBucket ?? "");
+  const [estimateTouched, setEstimateTouched] = useState(false);
   const [validationError, setValidationError] = useState<Error | null>(null);
 
   const preview = slugPreview({ title, slug, takenSlugs });
+  const estimatedOn = formatEstimatedAt(initial?.estimatedAt);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -56,8 +79,28 @@ export function FeatureForm({ initial, pending, error, takenSlugs = [], onSubmit
       return;
     }
 
+    const nextHours = parseHoursInput(hours);
+    if (hours.trim().length > 0 && nextHours === null) {
+      setValidationError(new Error(`Estimate hours need a number above 0, up to ${MAX_ESTIMATE_HOURS}, one decimal.`));
+      return;
+    }
+
     setValidationError(null);
-    onSubmit({ slug: nextSlug, title: nextTitle, body, priority });
+    onSubmit({
+      slug: nextSlug,
+      title: nextTitle,
+      body,
+      priority,
+      // Touching an estimate input commits the whole triple — a blank field under this flag clears.
+      ...(estimateTouched
+        ? {
+            setEstimate: true,
+            estimateHours: nextHours,
+            estimateSize: size === "" ? null : (size as EstimateSize),
+            estimateBucket: bucket === "" ? null : bucket,
+          }
+        : {}),
+    });
   };
 
   return (
@@ -101,6 +144,71 @@ export function FeatureForm({ initial, pending, error, takenSlugs = [], onSubmit
           {preview}
         </p>
       ) : null}
+      {estimateDisplay !== "none" ? (
+        <div className="space-y-2 rounded-md border border-border/60 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-foreground">Estimate</span>
+            {estimatedOn !== null ? (
+              <span className="text-xs text-muted">
+                estimated {estimatedOn}
+                {initial?.estimatedBy ? ` by ${initial.estimatedBy}` : ""}
+              </span>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Hours" htmlFor="feature-estimate-hours">
+              <Input
+                id="feature-estimate-hours"
+                inputMode="decimal"
+                placeholder="40"
+                value={hours}
+                onChange={(event) => {
+                  setHours(event.target.value);
+                  setEstimateTouched(true);
+                }}
+              />
+            </Field>
+            <Field label="Size" htmlFor="feature-estimate-size">
+              <Select
+                id="feature-estimate-size"
+                value={size}
+                onChange={(event) => {
+                  setSize(event.target.value);
+                  setEstimateTouched(true);
+                }}
+              >
+                <option value="">unset</option>
+                {ESTIMATE_SIZES.map((candidate) => (
+                  <option key={candidate} value={candidate}>
+                    {candidate}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Bucket" htmlFor="feature-estimate-bucket">
+              <Select
+                id="feature-estimate-bucket"
+                value={bucket}
+                onChange={(event) => {
+                  setBucket(event.target.value);
+                  setEstimateTouched(true);
+                }}
+              >
+                <option value="">none</option>
+                {ESTIMATE_BUCKETS.map((candidate) => (
+                  <option key={candidate} value={candidate}>
+                    {candidate}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <p className="text-xs text-muted">
+            Hours win the arithmetic; a size alone resolves through the global size table, and a
+            bucket narrows it to one cell. Blank clears the field on save.
+          </p>
+        </div>
+      ) : null}
       <p className="text-xs text-muted">
         Lowercase kebab-case, e.g. 007-web-planning-board. Blank auto-generates from the title on create. Becomes the
         feature folder name under BACKLOG/.
@@ -125,4 +233,17 @@ export function FeatureForm({ initial, pending, error, takenSlugs = [], onSubmit
       </div>
     </form>
   );
+}
+
+/** Mirrors the server rule: above zero, at most one decimal, capped — an estimate is not a measurement. */
+function parseHoursInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > MAX_ESTIMATE_HOURS) {
+    return null;
+  }
+  return Math.round(parsed * 10) / 10 === parsed ? parsed : null;
 }

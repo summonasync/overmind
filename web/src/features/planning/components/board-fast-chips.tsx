@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, EyeOff, Pin } from "lucide-react";
+import { Ban, CircleHelp, EyeOff, Pin } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { BoardFilterChip } from "@/features/planning/components/board-filter-chip";
 import type { BoardFastChipId, PlanningBoardFilters } from "@/features/planning/lib/board-filters";
@@ -16,6 +16,7 @@ const FAST_CHIPS: readonly BoardFastChipDescriptor[] = [
   { id: "current", label: "Current", icon: Pin, hint: "Pinned feature only" },
   { id: "hideDone", label: "Hide done", icon: EyeOff, hint: "Hide done features" },
   { id: "blocked", label: "Blocked", icon: Ban, hint: "Blocked features only" },
+  { id: "noEstimate", label: "No estimate", icon: CircleHelp, hint: "Features nobody estimated" },
 ];
 
 interface BoardFastChipsProps {
@@ -49,5 +50,7 @@ function isChipActive(filters: PlanningBoardFilters, chip: BoardFastChipId): boo
       return filters.hideDone;
     case "blocked":
       return filters.blockedOnly;
+    case "noEstimate":
+      return filters.unestimatedOnly;
   }
 }

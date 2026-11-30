@@ -10,6 +10,7 @@ export { DeleteArtifactDialog } from "./components/delete-artifact-dialog";
 export { DriftPanel } from "./components/drift-panel";
 export { FeatureBoard } from "./components/feature-board";
 export { FeatureClaimChip } from "./components/feature-claim-chip";
+export { EstimateChip } from "./components/estimate-chip";
 export { FeatureDependenciesPanel } from "./components/feature-dependencies-panel";
 export { FeatureForm } from "./components/feature-form";
 export { FeatureNumber } from "./components/feature-number";
@@ -48,12 +49,32 @@ export { updatePlanningFeature } from "./api";
 export { movePlanningFeatureQueue } from "./api";
 export type { PlanningQueueMove, PlanningQueueMoveValues } from "./api";
 export { compareBoardItems } from "./lib/board-order";
+export { compareBoardItemsByEstimate } from "./lib/board-order";
+export {
+  NO_ESTIMATE_LABEL,
+  bandSumTooltip,
+  estimateLine,
+  estimateTooltip,
+  estimateView,
+  formatBandSum,
+  formatEstimatedAt,
+  formatHours,
+  formatSpread,
+  hasEstimate,
+  sumEstimateBands,
+  typicalHours,
+} from "./lib/estimate-format";
+export type { BandSum, EstimateView } from "./lib/estimate-format";
+export { estimateFormUpdate } from "./lib/estimate-write";
+export { ESTIMATE_BUCKETS } from "./types";
 export {
   BOARD_ARTIFACT_FILTERS,
   EMPTY_BOARD_FILTERS,
   filterBoardItems,
   isBoardFilterActive,
   parseBoardFilters,
+  setBoardSort,
+  toggleBoardFastChip,
 } from "./lib/board-filters";
 export { cardBriefLine, cardPhaseLabel } from "./lib/board-card-context";
 export {
@@ -85,6 +106,7 @@ export { priorityTone } from "./lib/priority-tone";
 export { formatBacklogAge, formatRelativeTime } from "@/shared/lib/relative-time";
 export { artifactStatusTone, featureStatusTone } from "./lib/status-tone";
 export {
+  ESTIMATE_SIZES,
   FEATURE_PRIORITIES,
   HUMAN_VALIDATION_OVERRIDES,
   PLANNING_FEATURE_STATUSES,
@@ -94,6 +116,11 @@ export {
 } from "./types";
 export type {
   CreatePlanningArtifactValues,
+  EstimateBand,
+  EstimateBandBasis,
+  EstimateDisplayMode,
+  EstimateFields,
+  EstimateSize,
   HumanValidationOverride,
   PlanningArtifactKind,
   PlanningArtifactResponse,

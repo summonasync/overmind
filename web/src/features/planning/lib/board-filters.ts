@@ -2,6 +2,7 @@ import {
   FEATURE_PRIORITIES,
   PLANNING_FEATURE_STATUSES,
 } from "../types.ts";
+import { hasEstimate } from "./estimate-format.ts";
 import type {
   PlanningArtifactStatus,
   PlanningFeatureBoardItem,
@@ -10,6 +11,8 @@ import type {
 } from "../types.ts";
 
 export type PlanningBoardArtifactFilter = "any" | "validated" | "notValidated" | "none";
+
+export type PlanningBoardSort = "queue" | "estimate";
 
 export interface PlanningBoardFilters {
   statuses: PlanningFeatureStatus[];
@@ -20,6 +23,8 @@ export interface PlanningBoardFilters {
   hideDone: boolean;
   blockedOnly: boolean;
   attentionOnly: boolean;
+  unestimatedOnly: boolean;
+  sort: PlanningBoardSort;
 }
 
 export interface BoardFilterSearchParams {
@@ -42,9 +47,12 @@ export const EMPTY_BOARD_FILTERS: PlanningBoardFilters = {
   hideDone: true,
   blockedOnly: false,
   attentionOnly: false,
+  unestimatedOnly: false,
+  sort: "queue",
 };
 
 const ARTIFACT_FILTER_VALUES = new Set<string>(BOARD_ARTIFACT_FILTERS);
+const BOARD_SORT_VALUES = new Set<string>(["queue", "estimate"]);
 
 export function parseBoardFilters(searchParams: BoardFilterSearchParams): PlanningBoardFilters {
   const statuses = (searchParams.get("status") ?? "")
@@ -66,6 +74,8 @@ export function parseBoardFilters(searchParams: BoardFilterSearchParams): Planni
     hideDone: searchParams.get("hidedone") !== "0",
     blockedOnly: searchParams.get("blocked") === "1",
     attentionOnly: searchParams.get("attention") === "1",
+    unestimatedOnly: searchParams.get("noestimate") === "1",
+    sort: parseBoardSort(searchParams.get("sort")),
   };
 }
 
@@ -91,6 +101,8 @@ export function coerceBoardFilters(value: unknown): PlanningBoardFilters | null 
     hideDone: record.hideDone !== false,
     blockedOnly: record.blockedOnly === true,
     attentionOnly: record.attentionOnly === true,
+    unestimatedOnly: record.unestimatedOnly === true,
+    sort: parseBoardSort(typeof record.sort === "string" ? record.sort : null),
   };
 }
 
@@ -103,11 +115,13 @@ export function isBoardFilterActive(filters: PlanningBoardFilters): boolean {
     filters.pinnedOnly ||
     !filters.hideDone ||
     filters.blockedOnly ||
-    filters.attentionOnly
+    filters.attentionOnly ||
+    filters.unestimatedOnly ||
+    filters.sort !== "queue"
   );
 }
 
-export type BoardFastChipId = "current" | "hideDone" | "blocked";
+export type BoardFastChipId = "current" | "hideDone" | "blocked" | "noEstimate";
 
 export interface BoardAttentionContext {
   awaitingFeatureSlugs: ReadonlySet<string>;
@@ -166,7 +180,16 @@ export function toggleBoardFastChip(
       return { ...filters, hideDone: !filters.hideDone };
     case "blocked":
       return { ...filters, blockedOnly: !filters.blockedOnly };
+    case "noEstimate":
+      return { ...filters, unestimatedOnly: !filters.unestimatedOnly };
   }
+}
+
+export function setBoardSort(
+  filters: PlanningBoardFilters,
+  sort: PlanningBoardSort,
+): PlanningBoardFilters {
+  return { ...filters, sort };
 }
 
 export function writeBoardFilterParams(
@@ -213,6 +236,16 @@ export function writeBoardFilterParams(
   } else {
     params.delete("attention");
   }
+  if (filters.unestimatedOnly) {
+    params.set("noestimate", "1");
+  } else {
+    params.delete("noestimate");
+  }
+  if (filters.sort !== "queue") {
+    params.set("sort", filters.sort);
+  } else {
+    params.delete("sort");
+  }
 }
 
 export function filterBoardItems(
@@ -230,8 +263,13 @@ export function filterBoardItems(
       matchesArtifactFilter(item.planStatus, filters.plan) &&
       (!filters.pinnedOnly || item.claimedByAlias !== null) &&
       (!filters.blockedOnly || item.isBlocked) &&
+      (!filters.unestimatedOnly || !hasEstimate(item)) &&
       (!filters.attentionOnly || isAttentionItem(item, attention)),
   );
+}
+
+function parseBoardSort(value: string | null): PlanningBoardSort {
+  return value !== null && BOARD_SORT_VALUES.has(value) ? (value as PlanningBoardSort) : "queue";
 }
 
 function parseArtifactFilter(value: string | null): PlanningBoardArtifactFilter {
