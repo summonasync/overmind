@@ -236,7 +236,7 @@ Features, specs, plans, tasks and results live in the database as versioned arti
 
 ## Testing strategy
 
-xUnit + Shouldly + NSubstitute; test projects mirror src and each references only its target. Current suite: 3008 tests green (Core 404, Infrastructure 1057, Api 864, Mcp 683).
+xUnit + Shouldly + NSubstitute; test projects mirror src and each references only its target. Current suite: 7035 tests green (Core 888, Infrastructure 2908, Api 1920, Mcp 1289, Host.Kestrel 30 — measured 2026-11-30 on the 275 merge tree, `audits/275-t5-test-final.log`).
 
 - `Overmind.Core.Tests` — entity factories, domain behavior.
 - `Overmind.Infrastructure.Tests` — EF roundtrips on temp SQLite DBs, FTS trigger sync, materialization into temp dirs, embedding providers, Qdrant config (live tests gated on availability).
