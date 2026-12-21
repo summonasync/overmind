@@ -44,11 +44,14 @@ host, no runtime dependencies beyond `python3` (manifest parsing) and standard s
 
 `bash make-cmd-installer.sh` (after `pack.sh`) embeds that archive into a single
 self-extracting Windows installer, `dist/prompt-forge-kit-installer-<version>.cmd`:
-copy the one file to a Windows machine, run it, and it decodes the base64 payload
-next to itself (`certutil`), extracts with the builtin `tar` (Windows 10 1803+) and
-runs `install.ps1` through `pwsh`. Nothing else is needed — no Inno Setup, no external
-archive. Payload integrity is checkable: the base64 decodes back to the `.tar.gz`
-byte-for-byte.
+copy the one file to a Windows machine, run it, and it extracts the base64 payload
+from its own `::`-prefixed lines (`findstr` matches them, a `for /f` loop strips the
+prefix — `findstr` alone would keep it and `certutil` would refuse the input),
+decodes with `certutil`, extracts with the builtin `tar` (Windows 10 1803+) and runs
+`install.ps1` through `pwsh`. Nothing else is needed — no Inno Setup, no external
+archive. The file is CRLF throughout; keep it that way when copying. Payload
+integrity is checkable: stripping `::`+CR from payload lines and base64-decoding
+reproduces the `.tar.gz` byte-for-byte.
 
 ## KB refresh policy
 
