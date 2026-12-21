@@ -33,11 +33,11 @@ Rules:
 To refresh this block, re-run `squeezr mcp install --project`.
 <!-- /squeezr:project-instructions -->
 
-Project-level rules for AI coding agents. System design: `CONTEXT.md`. Conventions and repo layout: `STRUCTURE.md`. Decision history (ADRs): `TECHNICAL-SOLUTIONS.md`. Work tracking: the Overmind board (web UI / MCP — the live index) + `BACKLOG/` (materialized feature folders and task contracts; no `BACKLOG.md` index exists). Read them before changing anything — this file is the entry point, not a replacement.
+Project-level rules for AI coding agents. System design: `docs/architecture.md` (topical pages under `docs/`: planning, skill-kits, embedded-agent, grimoire-integration, journal, distribution). Conventions and repo layout: `STRUCTURE.md`. Decision history (ADRs): `TECHNICAL-SOLUTIONS.md`. Work tracking: the Overmind board (web UI / MCP — the live index) + `BACKLOG/` (materialized feature folders and task contracts; no `BACKLOG.md` index exists). Read them before changing anything — this file is the entry point, not a replacement.
 
 ## What this is
 
-Overmind — a win/mac/linux desktop app (.NET 10) giving AI coding agents a shared, persistent context store: one local Host process (Kestrel loopback API, SQLite + FTS5 + optional Qdrant, Avalonia tray icon), a static-export Next.js SPA served by the Host, and a standalone stdio MCP adapter. Full topology: `CONTEXT.md`.
+Overmind — a win/mac/linux desktop app (.NET 10) giving AI coding agents a shared, persistent context store: one local Host process (Kestrel loopback API, SQLite + FTS5 + optional Qdrant, Avalonia tray icon), a static-export Next.js SPA served by the Host, and a standalone stdio MCP adapter. Full topology: `docs/architecture.md`.
 
 ## Domain boundary
 
@@ -76,5 +76,5 @@ Known machine flake: transient `Internal CLR error 0x80131506` on cold dotnet in
 - Complex work lives in feature folders `BACKLOG/nnn-slug/`; the executing agent reads ONLY its `tasks/NN-foo.md` contract. `spec.md`/`plan.md` are read-only after validation.
 - Templates for feature folders: `BACKLOG/_TEMPLATE/`.
 - Reviews run per task (light by default, hard when the task frontmatter says `review: hard`); review artifacts land in `audits/` with a skill prefix.
-- Update `CONTEXT.md`/`STRUCTURE.md` in the same change that alters what they describe — doc drift between reviews is how counters rot.
+- Update the `docs/` design pages and `STRUCTURE.md` in the same change that alters what they describe — doc drift between reviews is how counters rot.
 - Removed requirements/decisions get tombstones (`<removed YYYY-MM-DD — reason>`), never silent deletion.
