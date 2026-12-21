@@ -73,13 +73,12 @@ source prescribes a full ordering]
 - **Format by vibes.** Adjectives where a schema belongs. `[canon — critique C4]`
 - **Gold-plating.** Sections, rules or examples nobody asked for; abstraction layers
   in a two-line prompt. `[canon — critique C5]`
-- **Template scaffolding.** The same guard block or boilerplate shape pasted into every
-  section; a prompt that reads like a form letter. `[crew-judgment]`
-  > Amendment suggestion (2026-12-21 sweep, 2026-12-21-openai-gpt5-prompting-guide):
-  > qualify the rule — named, single-purpose guard blocks in their one proper place
-  > (OpenAI's `<persistence>`, `<context_gathering>`, `<tool_preambles>`) are
-  > recommended agent practice, not scaffolding; the anti-pattern should target only
-  > the same block pasted across multiple sections. Not applied — needs crew sign-off.
+- **Template scaffolding.** The same guard block or boilerplate shape pasted across
+  multiple sections; a prompt that reads like a form letter. Named single-purpose
+  blocks in their one proper place — `<persistence>`, `<context_gathering>`,
+  `<tool_preambles>` — are recommended agent practice, not scaffolding; the
+  anti-pattern targets the repetition, not the naming.
+  `[crew-judgment — supported: 2026-12-21-openai-gpt5-prompting-guide]`
 - **Verbosity.** Restating the obvious, duplicating the contract in prose. «The best
   prompt isn't the longest or most complex… minimum necessary structure.» `[canon —
   critique C7; supported: 2026-12-21-anthropic-prompting-best-practices]`
@@ -111,5 +110,6 @@ Prompts executed by tool-calling agents carry three extra duties:
   2026-12-21-openai-gpt5-prompting-guide]`
 
 <!-- Grounded by the 2026-12-21 seed sweep; every grounded rule cites its kb/articles
-     entry. Still ungrounded: the section ORDER itself (1), rules 1c and 1d, and the
-     template-scaffolding amendment awaiting crew sign-off. -->
+     entry. Still ungrounded: the section ORDER itself (1), rules 1c and 1d. The
+     template-scaffolding qualification (owner ruling A, 2026-12-21 chat) is applied
+     and cites its article. -->
