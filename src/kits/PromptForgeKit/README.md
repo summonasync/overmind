@@ -16,7 +16,9 @@ refreshed from the live web.
 
 Skill documents live in `skills/prompt-forge/`: `SKILL.md` (router), `grill-me.md`
 (interview protocol), `prompt-canon.md` (the stable best-practices distillation),
-`critique.md` (the adversarial rubric C1–C8), `kb/` (article index + distilled articles).
+`critique.md` (the adversarial rubric C1–C8). The `kb/` directory (article index +
+distilled articles) lands with the first refresh sweep — until then the stale rule
+treats every run as refresh-due and proposes one.
 
 ## Install
 

@@ -45,6 +45,11 @@ session? Yes → ceremony. No, or the caller pushed back on questions once → f
 A caller who already answered the grill-me checklist in their ask may skip the interview:
 treat the ask as interview output and go to generation.
 
+Precedence: **explain beats everything** — a how/why question about prompting is never a
+generation ask, even when it contains «быстро» or a prompt-shaped example; answer it, then
+offer the generation modes if the caller also wants an artifact. Refresh beats generation
+only when the stale rule fires and the caller accepts.
+
 ## Stale rule (checked at every invocation)
 
 Read `kb/MANIFEST.md`. If `last-refresh` is missing or older than **21 days**, offer one

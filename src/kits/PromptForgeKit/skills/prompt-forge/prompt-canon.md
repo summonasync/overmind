@@ -3,7 +3,10 @@
 The stable distillation: the generate phase drafts on it, the refine phase enforces it,
 the explain phase teaches from it. Rules are tagged:
 
-- `[canon]` — backed by KB articles; cite the article on any edit.
+- `[canon]` — enforced through the critique rubric (the C-id in the tag is its enforcement
+  hook). Grounding comes from KB articles and each rule gains its citation as the KB grows;
+  until that citation exists, the rule's origin is crew judgment and the sweep may overturn
+  it. Cite the article on any evidence-driven edit.
 - `[crew-judgment]` — crew practice; evidence welcome, change requires an argument.
 - `[seed pending]` — drafted from experience, awaiting grounding by the first KB sweep.
 

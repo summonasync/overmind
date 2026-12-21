@@ -54,7 +54,7 @@ foreach ($e in $manifest.entries) {
     $hp = HomeDir $e.home
     $src = Join-Path $root $e.source
     if (-not (Test-Path $src)) { Write-Host "Missing kit source $src"; exit 1 }
-    $dst = Join-Path $hp $e.dest
+    $dst = Join-Path $hp ($e.dest -replace '/', '\')
 
     if ($Uninstall) {
         foreach ($child in Get-ChildItem $src) {
@@ -74,4 +74,6 @@ foreach ($e in $manifest.entries) {
     }
 }
 
-if ($DryRun) { Write-Host 'Dry run complete.' } else { Write-Host 'prompt-forge kit installed.' }
+if ($Uninstall) { Write-Host 'prompt-forge kit removed.' }
+elseif ($DryRun) { Write-Host 'Dry run complete.' }
+else { Write-Host 'prompt-forge kit installed.' }

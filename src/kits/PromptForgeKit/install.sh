@@ -28,7 +28,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --home) BASE_HOME="$2"; shift 2 ;;
+        --home) BASE_HOME="${2:?--home needs a value}"; shift 2 ;;
         --runtime) RUNTIME="${2:?runtime needs a value}"; shift 2 ;;
         --uninstall) UNINSTALL=1; shift ;;
         --dry-run) DRY=1; shift ;;
@@ -86,6 +86,7 @@ mirror_dir() {  # $1 = src file or dir, $2 = dst path (dir target for dirs, file
     fi
 }
 
+ENTRIES="$(entries_tsv)" || exit 1
 while IFS=$'\t' read -r src home type mode dest; do
     [[ -n "$src" ]] || continue
     want_runtime "$home" || continue
@@ -111,6 +112,12 @@ while IFS=$'\t' read -r src home type mode dest; do
     else
         mirror_dir "$ROOT/$src" "$hp/$dest"
     fi
-done < <(entries_tsv)
+done <<< "$ENTRIES"
 
-[[ $DRY == 1 ]] && echo "Dry run complete." || echo "prompt-forge kit installed."
+if [[ $UNINSTALL == 1 ]]; then
+    echo "prompt-forge kit removed."
+elif [[ $DRY == 1 ]]; then
+    echo "Dry run complete."
+else
+    echo "prompt-forge kit installed."
+fi
