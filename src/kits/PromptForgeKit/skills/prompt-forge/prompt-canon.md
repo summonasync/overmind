@@ -13,6 +13,9 @@ the explain phase teaches from it. Rules are tagged:
   `kb/articles/` entry.
 - `[crew-judgment — supported: <slug>]` — crew rule with direct evidence behind it;
   changing it still requires an argument.
+- Combined form `[canon — critique CN; supported|grounded: <slug>]` — a rubric-enforced
+  rule that also carries its evidence citation; both halves read as their own entries
+  above.
 
 Change a rule only with evidence. An edit without an article or an explicit
 crew-judgment argument does not land.
