@@ -4,7 +4,7 @@ pack-win.ps1 - build the Overmind Windows installer (dist/overmind-<version>-set
 Usage: build\windows\pack-win.ps1 -Version <x.y.z> -BundleVersion <int> [-CrewKit <path>] [-SkipWeb]
        build\windows\pack-win.ps1 -BundleVersion <int> -KitsOnly [-CrewKit <path>]
 
--CrewKit defaults to <repo>\src\OvermindCrewKit (the in-repo crew kit); the flow is repo -> bundle -> home.
+-CrewKit defaults to <repo>\src\kits\OvermindCrewKit (the in-repo crew kit); the flow is repo -> bundle -> home.
 
 Publishes host + mcp as self-contained win-x64, stages the web static export and the six bundled
 kit folders cut from kit-membership.json into dist\stage-win following build\dist-layout.env, then
@@ -56,7 +56,7 @@ $iconPath = Join-Path $repoRoot 'src\Overmind.Host\Assets\overmind.ico'
 $layoutPath = Join-Path $buildDir 'dist-layout.env'
 
 if (-not $CrewKit) {
-    $CrewKit = Join-Path $repoRoot 'src\OvermindCrewKit'
+    $CrewKit = Join-Path $repoRoot 'src\kits\OvermindCrewKit'
 }
 
 if (-not (Test-Path $CrewKit)) {
