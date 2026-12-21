@@ -36,32 +36,32 @@ Overmind.Mcp (console adapter)  ----HTTP---->  Overmind.Host (single process)
                                           └─ Qdrant (Docker)      — optional, vector search
 ```
 
-The diagram and its rules are `CONTEXT.md:11-27`; the dependency direction
+The diagram and its rules are `docs/architecture.md#process-topology`; the dependency direction
 (`Core ← Infrastructure ← Host`, `Overmind.Mcp` references nothing) is `STRUCTURE.md:37`.
 
 What an agent actually needs to know from it:
 
 - **The adapter is a separate executable.** `src/Overmind.Mcp` is a console app, assembly
   name `overmind-mcp`, a thin HTTP→JSON-RPC proxy that references no other project and
-  reads Host DTOs through tolerant `JsonElement` deserialization (`CONTEXT.md:72`).
+  reads Host DTOs through tolerant `JsonElement` deserialization (`docs/architecture.md`).
   Because the reads are tolerant, the Host↔MCP contract is **additive-only** — a renamed or
   removed DTO field breaks the adapter silently rather than at compile time
   (`STRUCTURE.md:37`, `STRUCTURE.md:45`).
 - **Transport is stdio.** The runtime spawns the adapter as an MCP server; the server name
   is `overmind`, and its instructions tell the agent to call `overmind_onboard` first
-  (`CONTEXT.md:104`).
+  (`docs/architecture.md#mcp-server-design-adapter-surface`).
 - **No agent ever talks to the database.** The HTTP API is the only contract; Kestrel binds
   `127.0.0.1` (default port 4761, free-port fallback, `Overmind:BindUrl` override), there is
-  no auth in v1 and loopback *is* the security boundary (`CONTEXT.md:94`).
+  no auth in v1 and loopback *is* the security boundary (`docs/architecture.md#communication-rules`).
 - **Port discovery.** The Host writes its bound port to `~/.overmind/host.port` at startup.
   Consumers resolve the base URL in this order: `OVERMIND_API_URL` env var → port file →
-  default 4761 (`CONTEXT.md:95`). Set `OVERMIND_API_URL` only when you run several Hosts
+  default 4761 (`docs/architecture.md#communication-rules`). Set `OVERMIND_API_URL` only when you run several Hosts
   (a lane build, a test instance) and need the adapter pinned to one of them.
 - **Content roots are pinned, so cwd does not matter.** Both Host and adapter pin their
   content root to the install dir, not the caller's cwd — the adapter can be spawned from a
-  huge repo tree at near-zero inotify cost (`CONTEXT.md:29`).
+  huge repo tree at near-zero inotify cost (`docs/architecture.md#process-topology`).
 - **Failure mode you will see.** The adapter exits with code 2 and a stderr hint if the Host
-  API is unreachable at startup (`CONTEXT.md:72`). If a runtime reports the MCP server as
+  API is unreachable at startup (`docs/architecture.md`). If a runtime reports the MCP server as
   failed to start, start the Host (or click the tray icon → Open) before debugging the config.
 - **Two HTTP doors.** Human-facing routes live under `/api/*`, agent-facing ones under
   `/api/agent/*`; the distinction a gate depends on is carried by the route prefix, never by
@@ -70,7 +70,7 @@ What an agent actually needs to know from it:
 ## 2. Registration: `overmind-mcp install`
 
 Registration is self-service and file-based — the installer never shells out to agent CLIs.
-`overmind-mcp install` (`CONTEXT.md:74`) upserts only the `overmind` key, leaves unknown keys
+`overmind-mcp install` (`docs/architecture.md`) upserts only the `overmind` key, leaves unknown keys
 and tables alone, takes a timestamped `.bak` before its first mutation, converges to
 `unchanged` on re-run, and is intercepted **before** the Host health check, so it works while
 the Host is down. Flags: `--all` (default = detected agents only), `--agents <csv>`,
@@ -84,16 +84,16 @@ in `src/Overmind.Mcp/Registration/AgentRegistry.cs:8-70`.
 
 | Runtime | User-global MCP config | Project-scope MCP config | Format | Registry row |
 |---|---|---|---|---|
-| claude | `~/.claude.json` (top-level `mcpServers`) | `<gitroot>/.mcp.json` | JSON `mcpServers` | `AgentRegistry.cs:21-30`, `CONTEXT.md:79` |
-| qwen | `~/.qwen/settings.json` | `<gitroot>/.qwen/settings.json` | JSON `mcpServers` | `AgentRegistry.cs:53-62`, `CONTEXT.md:82` |
-| kimi-code | `$KIMI_CODE_HOME/mcp.json` (fallback `~/.kimi-code/mcp.json`) | `<gitroot>/.mcp.json` | JSON `mcpServers` | `AgentRegistry.cs:8-19`, `CONTEXT.md:78` |
-| codex | `$CODEX_HOME/config.toml` (fallback `~/.codex/config.toml`) | `<gitroot>/.codex/config.toml` | TOML `[mcp_servers.*]` (Tomlyn 0.20.x, BSD-2-Clause) | `AgentRegistry.cs:32-41`, `CONTEXT.md:80` |
+| claude | `~/.claude.json` (top-level `mcpServers`) | `<gitroot>/.mcp.json` | JSON `mcpServers` | `AgentRegistry.cs:21-30`, `docs/architecture.md` |
+| qwen | `~/.qwen/settings.json` | `<gitroot>/.qwen/settings.json` | JSON `mcpServers` | `AgentRegistry.cs:53-62`, `docs/architecture.md` |
+| kimi-code | `$KIMI_CODE_HOME/mcp.json` (fallback `~/.kimi-code/mcp.json`) | `<gitroot>/.mcp.json` | JSON `mcpServers` | `AgentRegistry.cs:8-19`, `docs/architecture.md` |
+| codex | `$CODEX_HOME/config.toml` (fallback `~/.codex/config.toml`) | `<gitroot>/.codex/config.toml` | TOML `[mcp_servers.*]` (Tomlyn 0.20.x, BSD-2-Clause) | `AgentRegistry.cs:32-41`, `docs/architecture.md` |
 
-**Dev-loop caveat** (`CONTEXT.md:85`): running the installer through `dotnet exec
+**Dev-loop caveat** (`docs/architecture.md`): running the installer through `dotnet exec
 overmind-mcp.dll` makes `Environment.ProcessPath` the muxer, so a non-dry-run install from a
 dev loop registers the *wrong* command path. Install from the packaged binary, or from the
 stable link `~/apps/overmind/mcp/overmind-mcp`, which the registered path prefers when it
-resolves to the running binary (`CONTEXT.md:74`).
+resolves to the running binary (`docs/architecture.md`).
 
 **The onboard block.** `install --project` also writes a managed block into the repo's agent
 instruction file (`CLAUDE.md` / `QWEN.md` / `AGENTS.md`, first existing candidate wins —
@@ -153,7 +153,7 @@ installer warns you to re-run it once the Host is up (`InstallCommand.cs:201-210
 - **Project materialization target:** `.kimi-code/skills` (`platforms.json:3`, key
   `kimiCode` — the platforms.json key spelling differs from the registry name `kimi-code`;
   both are current, the loader reads `platforms.json` through `PlatformDirectoryMap`,
-  `CONTEXT.md:50-51`).
+  `docs/skill-kits.md`).
 - **Shared generic-skills home:** Kimi also reads `~/.agents/skills/` (under the real OS home,
   not `KIMI_CODE_HOME`) and merges it with its own skills — the reason the shared `.agents`
   directory is a duplication, not a collision (`audits/review-250-t5-codex-evidence-2026-11-19.md:97-99`).
@@ -229,8 +229,8 @@ Counts on every side: 57 skill dirs, 46 agent definitions, 15 prose/config files
 | Claim | State on main | Evidence |
 |---|---|---|
 | Six-kit shape exists (membership map, pack per kit, bundled manifest carrying `{name, mandatory}`) | **live on main** | `KIT-MEMBERSHIP.md:11-33`; `build/pack.sh:189-193` |
-| Per-project kit activation for **optional** kits (activate / deactivate / drift, one seam, materializer writes the platform dirs above) | **live on main** since 250 | `KitActivationService.cs:11-39`, `CONTEXT.md:65` (`KitsApi` incl. activate/deactivate/drift) |
-| `overmind-ceremony` is flagged mandatory and lands through the bundled seed | **live on main** as a DB flag; the seed reproduces the `mandatory` flag (`BundledSeedService.cs:72`, `SkillKit.cs:16,72`) | `CONTEXT.md:63`, `build/pack.sh:190-193` |
+| Per-project kit activation for **optional** kits (activate / deactivate / drift, one seam, materializer writes the platform dirs above) | **live on main** since 250 | `KitActivationService.cs:11-39`, `docs/skill-kits.md` (`KitsApi` incl. activate/deactivate/drift) |
+| `overmind-ceremony` is flagged mandatory and lands through the bundled seed | **live on main** as a DB flag; the seed reproduces the `mandatory` flag (`BundledSeedService.cs:72`, `SkillKit.cs:16,72`) | `docs/skill-kits.md`, `build/pack.sh:190-193` |
 | The mandatory kit reaching an agent **HOME** directory *from the app* | **dark until 251** | see below |
 | The mandatory kit being activatable **per project** | **refused by design** — `SkillKit.EnsureProjectActivatable` throws `MandatoryGlobalKit` and `KitActivationService` calls it before any disk work (`KitActivationService.cs:23`, `SkillKit.cs:82-88`) | live guard, live behavior |
 
@@ -257,7 +257,7 @@ marked **dark until 251** stays dark until the seed warning at `BundledSeedServi
 is replaced by a wired deployer.
 
 **Skill delivery is not a protocol.** There is no "send me the skill over MCP" path: agents
-pick skills up *natively* from the materialized directories above (`CONTEXT.md:7`, "skill-kits
+pick skills up *natively* from the materialized directories above (`docs/skill-kits.md`, "skill-kits
 are materialized into project folders so agents pick them up natively"). `get_skill`-style
 runtime delivery stays a deferred non-goal of 251 (251 feature body, `<non-goals>`), and the
 adapter's `install --project` onboard block is not a skill transport — it is the project
@@ -273,12 +273,12 @@ owner's scope ruling, which is a scope choice and not a capability gap
 ## 9. Quick checklist when an agent sees no Overmind tools
 
 1. Is the Host running? `overmind-mcp` exits 2 with a stderr hint if the API is unreachable
-   (`CONTEXT.md:72`). Check `~/.overmind/host.port` and, if several Hosts run,
-   `OVERMIND_API_URL` (`CONTEXT.md:95`).
+   (`docs/architecture.md`). Check `~/.overmind/host.port` and, if several Hosts run,
+   `OVERMIND_API_URL` (`docs/architecture.md#communication-rules`).
 2. Did the registration land in the right file for your runtime? See the table in section 2 —
    codex is TOML `[mcp_servers.*]`, the other three are JSON `mcpServers`.
 3. Re-run `overmind-mcp install --dry-run` (or `--project --dry-run`) and read the plan; it
-   converges to `unchanged` on re-run, so a diff means the file was hand-edited (`CONTEXT.md:74`).
+   converges to `unchanged` on re-run, so a diff means the file was hand-edited (`docs/architecture.md`).
 4. Codex only: if a crew role is missing from the roster, check its TOML for a fifth field —
    the loader dropped it and warned on stderr (section 6.1).
 5. Skills missing: check the *project* target for your runtime (sections 3-6,
@@ -296,7 +296,7 @@ file. Method and denominators are printed in the task log on the board.
 
 | Source | Citation occurrences |
 |---|---|
-| `CONTEXT.md` (topology, adapter, install table, comm rules) | 21 |
+| `CONTEXT.md` — retired 2026-12-21 (feature 285); those citations now resolve to `docs/architecture.md` and `docs/skill-kits.md` | 21 |
 | `src/OvermindCrewKit/SYNC-STRUCTURE.md` (codex semantics, deploy modes, enforcement rows) | 20 |
 | `src/Overmind.Mcp/Registration/AgentRegistry.cs` | 9 |
 | `audits/review-250-t5-codex-evidence-2026-11-19.md` (W2, AC4, bonus, shared-root legs) | 6 |
