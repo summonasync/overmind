@@ -331,7 +331,7 @@ Claims in this page map to the sources below, at commit `5904f671` on
 | Linux channel is a portable `.tar.gz`, win is `.zip`; per-archive `.sha256` sidecar | `build/pack.sh:8`, `build/pack.sh:299`, `build/pack.sh:305` |
 | No `.deb`/AppImage anywhere in the build surface | sweep of `build/**`, `docs/**`, `*.md`, `*.env`, `*.csproj`, `*.props` for `appimage\|\.deb\b\|dpkg` → 0 hits |
 | Default RID list excludes `linux-arm64`; `--rids` accepts it | `build/pack.sh:17`, `build/pack.sh:246` |
-| `--bundle-version` positive int, drives kit sync | `build/pack.sh:50`, `CONTEXT.md:193` |
+| `--bundle-version` positive int, drives kit sync | `build/pack.sh:50`, `docs/distribution.md` |
 | `--self-contained` publish of Host and MCP | `build/pack.sh:276-277`, `build/pack.sh:280-281` |
 | Layout `host/` `mcp/` `web/` `host/bundled/` | `build/pack.sh:275`, `build/pack.sh:283`, `build/pack.sh:286`, `build/dist-layout.env:8-11` |
 | Six bundled kits, names | `build/dist-layout.env:1` |
@@ -344,10 +344,10 @@ Claims in this page map to the sources below, at commit `5904f671` on
 | Generated desktop entry text (`Exec=` = sibling `run.sh`, `Terminal=false`) | `build/install.sh:43-50`, path built at `build/install.sh:12-13` |
 | `install.sh` refuses without sibling `run.sh`; `--unregister` removes the entry | `build/install.sh:18`, `build/install.sh:37-41` |
 | Autostart hint prints `http://127.0.0.1:4761` + port file | `build/install.sh:28-31` |
-| Portable install = unpack + optional autostart; uninstall = delete folder, `~/.overmind` untouched | `CONTEXT.md:192` |
-| Upgrade = replace folder; `bundleVersion` bump drives kit sync; no auto-update | `CONTEXT.md:193` |
-| Windows is the only packaged installer channel | `CONTEXT.md:194` |
-| Linux smoke-verified end to end; headless boot via `run.sh --no-tray` | `CONTEXT.md:195`, `build/smoke.sh:54` |
+| Portable install = unpack + optional autostart; uninstall = delete folder, `~/.overmind` untouched | `docs/distribution.md` |
+| Upgrade = replace folder; `bundleVersion` bump drives kit sync; no auto-update | `docs/distribution.md` |
+| Windows is the only packaged installer channel | `docs/distribution.md` |
+| Linux smoke-verified end to end; headless boot via `run.sh --no-tray` | `docs/distribution.md`, `build/smoke.sh:54` |
 | `--no-tray` flag parsing | `src/Overmind.Host/Program.cs:43` |
 | Headless ready line `UI ready at …` | `src/Overmind.Host/Program.cs:228-231` |
 | Single instance: second launch opens browser on the live one, exits 0 | `src/Overmind.Host/Program.cs:47-64` |
@@ -356,13 +356,13 @@ Claims in this page map to the sources below, at commit `5904f671` on
 | Port file written at startup | `src/Overmind.Host/Program.cs:220-225` |
 | `~/.overmind`, `overmind.db`, `host.port`, `bundled/` next to the binary | `src/Overmind.Host/OvermindPaths.cs:5-6`, `src/Overmind.Host/OvermindPaths.cs:8`, `src/Overmind.Host/OvermindPaths.cs:10`, `src/Overmind.Host/OvermindPaths.cs:12` |
 | Data dir created on startup | `src/Overmind.Host/Program.cs:33` |
-| Base-URL resolution order env → port file → 4761 | `CONTEXT.md:95`, `src/Overmind.Mcp/ApiBaseUrl.cs:24`, `:30-31` |
+| Base-URL resolution order env → port file → 4761 | `docs/architecture.md#communication-rules`, `src/Overmind.Mcp/ApiBaseUrl.cs:24`, `:30-31` |
 | `overmind.localhost` rewrite for the browser | `src/Overmind.Host/BrowserUri.cs:5-8` |
-| Loopback is the security boundary, no auth in v1, public bind needs a new ADR | `CONTEXT.md:94` |
-| Tray = StatusNotifierItem over D-Bus on Linux; browser is the window | `CONTEXT.md:28` |
+| Loopback is the security boundary, no auth in v1, public bind needs a new ADR | `docs/architecture.md#communication-rules` |
+| Tray = StatusNotifierItem over D-Bus on Linux; browser is the window | `docs/architecture.md#process-topology` |
 | Linux tray teardown exception swallowed as benign (avalonia#21979) | `src/Overmind.Host/Program.cs:252-255` |
-| Folder picker shells out to zenity/kdialog on Linux | `CONTEXT.md:28` |
-| ONNX model downloaded on first run into `~/.overmind/models/` | `CONTEXT.md:49`, `CONTEXT.md:216`, `src/Overmind.Infrastructure/Embeddings/OvermindModelPaths.cs:11-12` |
+| Folder picker shells out to zenity/kdialog on Linux | `docs/architecture.md#process-topology` |
+| ONNX model downloaded on first run into `~/.overmind/models/` | `docs/architecture.md#storage-search-embeddings`, `docs/architecture.md#storage-search-embeddings`, `src/Overmind.Infrastructure/Embeddings/OvermindModelPaths.cs:11-12` |
 | Wake drop dir `~/.overmind/wake/`, one `<alias>.json` per agent alias | `src/Overmind.Infrastructure/Wake/WakeDropWriter.cs:23-24`, `src/Overmind.Infrastructure/Wake/WakeDropWriter.cs:36-43` |
 | Adapter binary name `overmind-mcp` | `src/Overmind.Mcp/Overmind.Mcp.csproj:4` |
 | `overmind-mcp install` / `install --remove` is the registration surface; the PATH task is Windows-installer-only | `README.md:207-217` |

@@ -347,12 +347,13 @@ that spend to the feature the session was claiming. The pieces:
 ## Repository layout
 
 ```
-CONTEXT.md                    system design: components, communication rules, AI framework
 STRUCTURE.md                  layout + architecture rules + code conventions (read before writing code)
 TECHNICAL-SOLUTIONS.md        ADRs: what was chosen over what, and why
 build/                        packaging: pack.sh / install.sh / run.sh (unix), Inno Setup channel (windows)
 design/                       brand and sprite sources
-docs/                         platform install guides, agent connection, MCP tool contracts
+docs/                         system design: architecture, planning, skill-kits, embedded agent,
+                              grimoire integration, journal, distribution; install guides,
+                              agent connection, MCP tool contracts
 scripts/                      helper scripts (usage stop hook, tooling)
 src/Overmind.Core/            domain: entities, enums, abstractions — zero dependencies
 src/Overmind.Infrastructure/  EF Core (SQLite + FTS5), vector search (Qdrant), embeddings, materialization, planning services, wave chat, telegram bridge, grimoire integration

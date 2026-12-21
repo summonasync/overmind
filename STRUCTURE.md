@@ -1,11 +1,11 @@
 # STRUCTURE — Project Layout & Conventions
 
-How the repo is organized and the rules for writing code in it. System design lives in `CONTEXT.md`, decision rationale in `TECHNICAL-SOLUTIONS.md`, work tracking on the Overmind board + the materialized `BACKLOG/` tree.
+How the repo is organized and the rules for writing code in it. System design lives in `docs/architecture.md` (topical pages: planning, skill-kits, embedded-agent, grimoire-integration, journal, distribution), decision rationale in `TECHNICAL-SOLUTIONS.md`, work tracking on the Overmind board + the materialized `BACKLOG/` tree.
 
 ## Repository layout
 
 ```
-├── CONTEXT.md / STRUCTURE.md / TECHNICAL-SOLUTIONS.md
+├── CONTEXT.md (tombstone stub, retired 2026-12-21) / docs/ / STRUCTURE.md / TECHNICAL-SOLUTIONS.md
 ├── BACKLOG/                  # feature folders (nnn-slug/): feature.md, spec.md, plan.md, tasks/
 ├── ENTRIES/                  # entry projection (051, SIBLING of BACKLOG/ — the importer scans BACKLOG
 │                             #   feature folders only): {type}/{kebab-title}-{id8}.md, one file per entry,
@@ -124,7 +124,7 @@ Namespace style lives in `.editorconfig`: `file_scoped:error` repo-wide, with on
 
 ## AI agent guidelines
 
-- Read `CONTEXT.md` (this system's design), the planning board (the live index — web UI or MCP), and the feature folder before changing anything; check `TECHNICAL-SOLUTIONS.md` before proposing an alternative to an existing pattern. Accepted ADRs are changed only by a new superseding ADR — never a silent edit.
+- Read `docs/architecture.md` (this system's design), the planning board (the live index — web UI or MCP), and the feature folder before changing anything; check `TECHNICAL-SOLUTIONS.md` before proposing an alternative to an existing pattern. Accepted ADRs are changed only by a new superseding ADR — never a silent edit.
 - Complex work follows `BACKLOG/nnn-slug/` task files; executing agents read only their `tasks/NN-foo.md`; accepted spec/plan are read-only snapshots.
 - No auto-commits. Report changed files; the user commits.
 - New third-party packages need license vetting (OSI-approved) and central version pinning before adding.
@@ -138,7 +138,7 @@ Namespace style lives in `.editorconfig`: `file_scoped:error` repo-wide, with on
 - Return ProblemDetails via `HttpErrors`; use 409 for domain conflicts with an explanatory `detail`.
 - Track every materialized file in `MaterializedFile` with a normalized-content SHA-256.
 - Centralize query keys in `features/*/queries.ts`; reuse `queryOptions` across widgets.
-- Update `CONTEXT.md`/`STRUCTURE.md` in the same change that alters what they describe.
+- Update the `docs/` design pages and `STRUCTURE.md` in the same change that alters what they describe.
 
 **Don't**
 - Don't add project references that violate `Core ← Infrastructure ← Host` or make Mcp reference anything.
