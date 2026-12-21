@@ -43,8 +43,13 @@ function MirrorDir([string]$src, [string]$dst) {
         Copy-Item $src $dst -Force
     } else {
         New-Item -ItemType Directory -Force -Path $dst | Out-Null
-        robocopy $src $dst '/MIR' '/NFL' '/NDL' '/NJH' '/NJS' | Out-Null
-        if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE) for $src -> $dst" }
+        if (Get-Command robocopy -ErrorAction SilentlyContinue) {
+            robocopy $src $dst '/MIR' '/NFL' '/NDL' '/NJH' '/NJS' | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE) for $src -> $dst" }
+        } else {
+            Write-Host 'robocopy not found - falling back to additive Copy-Item (stale kit files are NOT removed)'
+            Copy-Item (Join-Path $src '*') $dst -Recurse -Force
+        }
     }
 }
 
