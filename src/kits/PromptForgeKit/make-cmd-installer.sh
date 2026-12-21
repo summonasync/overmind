@@ -20,13 +20,14 @@ OUT="$DIST/prompt-forge-kit-installer-$VERSION.cmd"
 {
 cat <<'HEADER'
 @echo off
-rem prompt-forge-kit self-extracting installer. Payload lines start with "::"
-rem and are stripped during extraction. Do not hand-edit the payload.
+rem prompt-forge-kit self-extracting installer. Payload lines start with "::";
+rem the for /f loop strips the colon prefix before decoding. Do not hand-edit
+rem the payload. This file must keep CRLF line endings.
 setlocal EnableExtensions
 pushd "%~dp0"
 set "B64FILE=%~dp0pfk_payload.b64"
 set "ARCHIVE=prompt-forge-kit-PFKVER.tar.gz"
-findstr /b "::" "%~f0" > "%B64FILE%" || (echo payload extraction failed & exit /b 1)
+(for /f "delims=:" %%L in ('findstr /b "::" "%~f0"') do @echo %%L) > "%B64FILE%"
 certutil -f -decode "%B64FILE%" "%ARCHIVE%" >nul || (echo base64 decode failed & exit /b 1)
 del "%B64FILE%"
 tar -xzf "%ARCHIVE%" || (echo extraction failed - tar needs Windows 10 1803+ & exit /b 1)
@@ -36,8 +37,8 @@ popd
 goto :eof
 
 HEADER
-} | sed "s/PFKVER/$VERSION/g" > "$OUT"
+} | sed "s/PFKVER/$VERSION/g" | sed 's/$/\r/' > "$OUT"
 
-base64 -w 76 "$ARCHIVE" | sed 's/^/::/' >> "$OUT"
+base64 -w 76 "$ARCHIVE" | sed 's/^/::/;s/$/\r/' >> "$OUT"
 
 echo "Built $OUT ($(du -h "$OUT" | cut -f1))"
