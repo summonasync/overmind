@@ -405,7 +405,7 @@ dist/
 # Crew kit lives in-repo (absorbed 2026-10-30 with full history, no separate origin).
 # Only its local-only Claude settings stay untracked — the old nested repo hid them
 # via .git/info/exclude, which did not survive the absorb.
-src/OvermindCrewKit/.claude/settings.local.json
+src/kits/OvermindCrewKit/.claude/settings.local.json
 
 .idea/
 

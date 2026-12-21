@@ -19,7 +19,7 @@ public class KitCeremonySkillPinTests
     public void CeremonySkill_CarriesPinMatrixLine(string port)
     {
         var skill = File.ReadAllText(Path.Combine(
-            KitRoot(), "src", "OvermindCrewKit", port, "skills", "overmind-ceremony", "SKILL.md"));
+            KitRoot(), "src", "kits", "OvermindCrewKit", port, "skills", "overmind-ceremony", "SKILL.md"));
 
         skill.ShouldContain(PinMatrixLine);
     }
@@ -27,7 +27,7 @@ public class KitCeremonySkillPinTests
     private static string KitRoot()
     {
         var dir = AppContext.BaseDirectory;
-        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "OvermindCrewKit")))
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "kits", "OvermindCrewKit")))
         {
             dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
         }

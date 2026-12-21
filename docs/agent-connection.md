@@ -112,7 +112,7 @@ installer warns you to re-run it once the Host is up (`InstallCommand.cs:201-210
   `<gitroot>/.mcp.json`. Detection candidates `~/.claude` and `~/.claude.json`, binary `claude`
   (`AgentRegistry.cs:21-30`).
 - **Instruction files:** `CLAUDE.md` at the repo root; the kit side lives in `.claude/`
-  (`src/OvermindCrewKit/SYNC-STRUCTURE.md:5`).
+  (`src/kits/OvermindCrewKit/SYNC-STRUCTURE.md:5`).
 - **Kit home paths (deployed by the crew install script):** `~/.claude/agents`,
   `~/.claude/skills`. `~/.claude/skills` is **merge** mode since 2026-10-15 because the home
   also hosts Anthropic-synced skills that a whole-directory mirror would delete
@@ -148,7 +148,7 @@ installer warns you to re-run it once the Host is up (`InstallCommand.cs:201-210
   (`SYNC-STRUCTURE.md:5`).
 - **Kit home paths:** `~/.kimi-code/agents`, `~/.kimi-code/skills` (mirror mode), plus
   `AGENTS.md`, `SKILLFLOW.md`, `SOCIAL_DICTIONARY.md`, `WAKE-CHANNEL.md` and the Kimi-only
-  `config.toml` (secondary-model pool) (`src/OvermindCrewKit/manifest.json`, entries with
+  `config.toml` (secondary-model pool) (`src/kits/OvermindCrewKit/manifest.json`, entries with
   `home: kimi`; `SYNC-STRUCTURE.md:157-163`).
 - **Project materialization target:** `.kimi-code/skills` (`platforms.json:3`, key
   `kimiCode` — the platforms.json key spelling differs from the registry name `kimi-code`;
@@ -220,8 +220,8 @@ developer_instructions = """…the md-side agent body…"""
 
 ## 7. Six kits: what is live, what is dark
 
-Membership of the six kits is declared in one file, `src/OvermindCrewKit/kit-membership.json`
-(shape and the six fixed keys: `src/OvermindCrewKit/KIT-MEMBERSHIP.md:11-33`; the
+Membership of the six kits is declared in one file, `src/kits/OvermindCrewKit/kit-membership.json`
+(shape and the six fixed keys: `src/kits/OvermindCrewKit/KIT-MEMBERSHIP.md:11-33`; the
 classification table with `overmind-ceremony` marked mandatory: `KIT-MEMBERSHIP.md:55-62`).
 Counts on every side: 57 skill dirs, 46 agent definitions, 15 prose/config files
 (`KIT-MEMBERSHIP.md:70-73`).
@@ -244,7 +244,7 @@ The interface has no implementation in `Kits/` on main — checked at the time o
 `~/.codex/skills` (or its future `.agents/skills` target) *from the app*, with DB-tracked rows,
 per-agent opt-in, drift detection and a UI door. Today the only way skills reach a home is the
 kit repo's own `install.sh` / `install.ps1`, driven by
-`src/OvermindCrewKit/manifest.json` — outside the app, untracked in the DB, and invisible to
+`src/kits/OvermindCrewKit/manifest.json` — outside the app, untracked in the DB, and invisible to
 the app's drift surface (`251` feature body, measured 2026-11-18; script semantics
 `SYNC-STRUCTURE.md:247-260`).
 
@@ -297,11 +297,11 @@ file. Method and denominators are printed in the task log on the board.
 | Source | Citation occurrences |
 |---|---|
 | `CONTEXT.md` (topology, adapter, install table, comm rules) | 21 |
-| `src/OvermindCrewKit/SYNC-STRUCTURE.md` (codex semantics, deploy modes, enforcement rows) | 20 |
+| `src/kits/OvermindCrewKit/SYNC-STRUCTURE.md` (codex semantics, deploy modes, enforcement rows) | 20 |
 | `src/Overmind.Mcp/Registration/AgentRegistry.cs` | 9 |
 | `audits/review-250-t5-codex-evidence-2026-11-19.md` (W2, AC4, bonus, shared-root legs) | 6 |
 | `src/Overmind.Infrastructure/Materialization/platforms.json` | 5 |
-| `src/OvermindCrewKit/KIT-MEMBERSHIP.md` | 4 |
+| `src/kits/OvermindCrewKit/KIT-MEMBERSHIP.md` | 4 |
 | `STRUCTURE.md` (layout, dependency and door rules) | 4 |
 | `src/Overmind.Infrastructure/Kits/BundledSeedService.cs` | 3 |
 | `src/Overmind.Infrastructure/Kits/KitActivationService.cs` | 2 |
@@ -311,8 +311,8 @@ file. Method and denominators are printed in the task log on the board.
 | `AgentDetector.cs`, `AgentInstructionFile.cs`, `OnboardManagedBlock.cs`, `OnboardBlockContent.cs` | 1 each |
 | **Total** | **84 occurrences over 70 distinct `file:line` targets** |
 
-Path-level (no line anchor) sources: `src/OvermindCrewKit/manifest.json`,
-`src/OvermindCrewKit/kit-membership.json`, `src/Overmind.Infrastructure/Kits/IGlobalKitDeployer.cs`
+Path-level (no line anchor) sources: `src/kits/OvermindCrewKit/manifest.json`,
+`src/kits/OvermindCrewKit/kit-membership.json`, `src/Overmind.Infrastructure/Kits/IGlobalKitDeployer.cs`
 (cited by path — the claims made from them are whole-file shape/absence observations), plus the
 Overmind board read of feature 251 (2026-11-20, recorded in the task log).
 

@@ -51,7 +51,7 @@ done
 if [[ $kits_only -eq 0 ]]; then
     [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version must look like x.y.z"
 fi
-crew_kit=${crew_kit:-$repo_root/src/OvermindCrewKit}
+crew_kit=${crew_kit:-$repo_root/src/kits/OvermindCrewKit}
 [[ -d $crew_kit ]] || die "crew kit source not found: $crew_kit"
 if kit_dirty=$(git -C "$crew_kit" status --porcelain 2>/dev/null) && [[ -n $kit_dirty ]]; then
     echo "pack.sh: WARNING: kit working tree has uncommitted changes; bundling as-is: $crew_kit" >&2
