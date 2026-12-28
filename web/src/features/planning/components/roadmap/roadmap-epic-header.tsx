@@ -72,6 +72,7 @@ export function RoadmapEpicHeader({ group, projectId }: RoadmapEpicHeaderProps) 
             roadmap and its features keep the assignment. Nothing brings it back yet — restoring one
             means asking for it explicitly.
           </p>
+          <ErrorText error={archiveEpic.error as Error | null} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setArchivePromptOpen(false)}>
               Cancel
