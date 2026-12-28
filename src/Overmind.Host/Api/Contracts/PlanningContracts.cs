@@ -729,3 +729,21 @@ public sealed record RescueCandidateResponse(
     string? PinnedBranch,
     string? PinnedWorktreePath,
     DateTime UpdatedAt);
+
+public sealed record CreatePlanningEpicRequest(string Name, string? Description = null);
+
+public sealed record UpdatePlanningEpicRequest(string Name, string? Description = null);
+
+public sealed record PlanningEpicRowResponse(
+    Guid Id,
+    Guid ProjectId,
+    string Name,
+    string? Description,
+    bool Archived,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null);
+
+public sealed record PlanningEpicsResponse(
+    PlanningEpicRowResponse[] Epics,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null);

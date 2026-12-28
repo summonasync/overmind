@@ -172,6 +172,7 @@ static async Task RunAsync(WebApplicationBuilder builder, bool headless, string[
     app.MapSystemApi();
     app.MapSystemRootsApi();
     app.MapPlanningFeaturesApi();
+    app.MapPlanningEpicsApi();
     app.MapPlanningDependenciesApi();
     app.MapPlanningArtifactsApi();
     app.MapPlanningWorkflowApi();

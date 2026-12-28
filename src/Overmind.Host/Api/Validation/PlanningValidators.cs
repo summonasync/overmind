@@ -403,3 +403,19 @@ public sealed class AppendPlanningDirectiveHumanRequestValidator : AbstractValid
         RuleFor(x => x.Vendor).MaximumLength(PlanningDirective.MaxIdentityLength);
     }
 }
+
+public sealed class CreatePlanningEpicRequestValidator : AbstractValidator<CreatePlanningEpicRequest>
+{
+    public CreatePlanningEpicRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(PlanningEpic.MaxNameLength);
+    }
+}
+
+public sealed class UpdatePlanningEpicRequestValidator : AbstractValidator<UpdatePlanningEpicRequest>
+{
+    public UpdatePlanningEpicRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(PlanningEpic.MaxNameLength);
+    }
+}
