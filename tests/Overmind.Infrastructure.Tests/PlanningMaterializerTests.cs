@@ -94,6 +94,112 @@ public sealed class PlanningMaterializerTests : IDisposable
     }
 
     [Fact]
+    public async Task On_EpicMembership_GroupsMirrorFilesByEpic()
+    {
+        var projectId = await SeedProjectAsync(PlanningMaterialization.On);
+        using (var seed = _db.CreateContext())
+        {
+            var platform = PlanningEpic.Create(projectId, "Platform Core", null);
+            var vault = PlanningEpic.Create(projectId, "Vault", null);
+            vault.Archive();
+            seed.PlanningEpics.AddRange(platform, vault);
+
+            var assigned = PlanningFeature.Create(projectId, "007-alpha", "Alpha", "<goal>\nShip it.\n</goal>");
+            assigned.SetStatus(PlanningFeatureStatus.Ready);
+            assigned.SetEpic(platform.Id);
+            var archived = PlanningFeature.Create(projectId, "008-beta", "Beta", "<goal>\nShip it.\n</goal>");
+            archived.SetEpic(vault.Id);
+            var unassigned = PlanningFeature.Create(projectId, "009-gamma", "Gamma", "<goal>\nShip it.\n</goal>");
+            seed.PlanningFeatures.AddRange(assigned, archived, unassigned);
+            await seed.SaveChangesAsync();
+        }
+
+        using var ctx = _db.CreateContext();
+        var report = await CreateMaterializer(ctx).SyncAsync(projectId, ct: CancellationToken.None);
+
+        var assignedDoc = await File.ReadAllTextAsync(
+            Path.Combine(_projectDir, "BACKLOG", "platform-core", "007-alpha", "feature.md"));
+        assignedDoc.ShouldContain("epic: Platform Core\n");
+        assignedDoc.ShouldContain("status: ready\n");
+
+        var archivedDoc = await File.ReadAllTextAsync(
+            Path.Combine(_projectDir, "BACKLOG", "unassigned", "008-beta", "feature.md"));
+        archivedDoc.ShouldContain("epic: Vault\n");
+
+        var unassignedDoc = await File.ReadAllTextAsync(
+            Path.Combine(_projectDir, "BACKLOG", "unassigned", "009-gamma", "feature.md"));
+        unassignedDoc.ShouldNotContain("epic:");
+
+        File.Exists(Path.Combine(_projectDir, "BACKLOG", "008-beta", "feature.md")).ShouldBeFalse();
+
+        var rows = await ctx.PlanningMaterializedFiles.Where(m => m.ProjectId == projectId).ToListAsync();
+        rows.Select(r => r.RelativePath).OrderBy(p => p, StringComparer.Ordinal).ShouldBe(
+            new[]
+            {
+                "BACKLOG/platform-core/007-alpha/feature.md",
+                "BACKLOG/unassigned/008-beta/feature.md",
+                "BACKLOG/unassigned/009-gamma/feature.md",
+            });
+
+        report.Warnings.ShouldBeEmpty();
+        (await CreateMaterializer(ctx).DetectDriftAsync(projectId, CancellationToken.None)).ShouldBeEmpty();
+
+        using var resync = _db.CreateContext();
+        var stable = await CreateMaterializer(resync).SyncAsync(projectId, ct: CancellationToken.None);
+        stable.Files.ShouldBeEmpty();
+        stable.Skipped.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Sync_EpicRename_MovesFeatureFilesIntoTheRenamedGroup()
+    {
+        var projectId = await SeedProjectAsync(PlanningMaterialization.On);
+        Guid epicId;
+        using (var seed = _db.CreateContext())
+        {
+            var epic = PlanningEpic.Create(projectId, "Old Name", null);
+            seed.PlanningEpics.Add(epic);
+            var feature = PlanningFeature.Create(projectId, "007-alpha", "Alpha", "body");
+            feature.SetEpic(epic.Id);
+            seed.PlanningFeatures.Add(feature);
+            await seed.SaveChangesAsync();
+            epicId = epic.Id;
+        }
+
+        using (var sync = _db.CreateContext())
+        {
+            await CreateMaterializer(sync).SyncAsync(projectId, ct: CancellationToken.None);
+        }
+
+        File.Exists(Path.Combine(_projectDir, "BACKLOG", "old-name", "007-alpha", "feature.md")).ShouldBeTrue();
+
+        using (var rename = _db.CreateContext())
+        {
+            var epic = await rename.PlanningEpics.SingleAsync(e => e.Id == epicId);
+            epic.Update("New Name", null);
+            await rename.SaveChangesAsync();
+        }
+
+        using (var resync = _db.CreateContext())
+        {
+            var report = await CreateMaterializer(resync).SyncAsync(projectId, ct: CancellationToken.None);
+            report.Warnings.ShouldBeEmpty();
+            report.Refused.ShouldBeEmpty();
+        }
+
+        File.Exists(Path.Combine(_projectDir, "BACKLOG", "new-name", "007-alpha", "feature.md")).ShouldBeTrue();
+        Directory.Exists(Path.Combine(_projectDir, "BACKLOG", "old-name")).ShouldBeFalse();
+
+        using var verify = _db.CreateContext();
+        verify.PlanningMaterializedFiles
+            .Where(m => m.ProjectId == projectId)
+            .Select(m => m.RelativePath)
+            .ToList()
+            .ShouldBe(["BACKLOG/new-name/007-alpha/feature.md"]);
+        (await CreateMaterializer(verify).DetectDriftAsync(projectId, CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task On_HeadinglessTaskWithBrief_FilenameCarriesBriefSlug()
     {
         var projectId = await SeedProjectAsync(PlanningMaterialization.On);

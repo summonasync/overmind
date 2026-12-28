@@ -103,6 +103,76 @@ public sealed class BacklogImporterTests : IDisposable
     }
 
     [Fact]
+    public async Task Import_GroupedBacklog_ImportsNestedFeatureFolders()
+    {
+        WriteGroupedFeatures();
+
+        var report = await ImportAsync(_repo.Root);
+
+        report.FeaturesCreated.ShouldBe(2);
+        report.NewKeys.ShouldBeEmpty();
+        report.Preserved.ShouldBeEmpty();
+        report.Skipped.ShouldContain(s => s.Contains("stray-notes") && s.Contains("no feature.md"));
+
+        var nested = await LoadFeatureAsync("020-nested");
+        nested.ShouldNotBeNull();
+        nested.Title.ShouldBe("Nested feature");
+        (await LoadFeatureAsync("021-flat")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Scan_GroupedBacklog_DiscoversNestedFeaturesAndKeepsStrayErrors()
+    {
+        WriteGroupedFeatures();
+
+        var scanner = new BacklogFeatureScanner(CreateImporter());
+        var report = await scanner.ScanAsync(_projectId, _repo.Root, null, [], CancellationToken.None);
+
+        var discovered = report.Entries.Where(e => e.Error is null).ToList();
+        discovered.Select(e => e.Folder).ShouldBe(["020-nested", "021-flat"]);
+        discovered.Single(e => e.Folder == "020-nested").Title.ShouldBe("Nested feature");
+        report.Entries.Where(e => e.Error is not null).Select(e => e.Folder).ShouldBe(["stray-notes"]);
+    }
+
+    private void WriteGroupedFeatures()
+    {
+        _repo.Write("platform-core/020-nested/feature.md",
+            """
+            ---
+            feature: 020
+            slug: nested
+            status: ready
+            epic: Platform Core
+            version: 1
+            created: 2026-09-01
+            ---
+
+            # Feature 020 — Nested feature
+
+            <goal>
+            Ship it.
+            </goal>
+            """);
+        _repo.Write("unassigned/021-flat/feature.md",
+            """
+            ---
+            feature: 021
+            slug: flat
+            status: draft
+            version: 1
+            created: 2026-09-01
+            ---
+
+            # Feature 021 — Flat feature
+
+            <goal>
+            Ship it too.
+            </goal>
+            """);
+        _repo.Write("stray-notes/readme.txt", "not a feature folder");
+    }
+
+    [Fact]
     public async Task Import_TaskLogSection_PreservedVerbatim()
     {
         WriteFullFeature();

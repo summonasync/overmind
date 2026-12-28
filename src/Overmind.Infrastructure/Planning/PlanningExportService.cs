@@ -35,6 +35,10 @@ public sealed class PlanningExportService(OvermindDbContext db)
             .OrderBy(f => f.Slug)
             .ToListAsync(ct);
 
+        var epics = await db.PlanningEpics
+            .Where(e => e.ProjectId == projectId)
+            .ToListAsync(ct);
+
         var entries = await db.ContextEntries
             .Include(e => e.EntryTags)
             .ThenInclude(t => t.Tag)
@@ -42,7 +46,7 @@ public sealed class PlanningExportService(OvermindDbContext db)
             .OrderBy(e => e.Id)
             .ToListAsync(ct);
 
-        var plans = MirrorPlanRenderer.BuildPlans(target, features, rows);
+        var plans = MirrorPlanRenderer.BuildPlans(target, features, rows, epics);
         plans.AddRange(MirrorPlanRenderer.BuildEntryPlans(target, entries, rows));
 
         foreach (var plan in plans)

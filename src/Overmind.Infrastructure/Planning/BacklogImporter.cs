@@ -31,7 +31,11 @@ public sealed class BacklogImporter
     ];
 
     private static readonly HashSet<string> FeatureStructuralKeys =
-        new(StructuralKeys, StringComparer.OrdinalIgnoreCase) { FrontmatterKeyRegistry.DependenciesKey };
+        new(StructuralKeys, StringComparer.OrdinalIgnoreCase)
+        {
+            FrontmatterKeyRegistry.DependenciesKey,
+            FrontmatterKeyRegistry.EpicKey
+        };
 
     private static readonly HashSet<string> TaskStructuralKeys =
         new(StructuralKeys, StringComparer.OrdinalIgnoreCase) { FrontmatterKeyRegistry.DependenciesKey };
@@ -191,8 +195,7 @@ public sealed class BacklogImporter
         var trackedFiles = 0;
         PlanningMaterialization? strategy = null;
 
-        foreach (var folder in await OrderFoldersByDependenciesAsync(
-                     Directory.EnumerateDirectories(backlogDir).OrderBy(p => p, StringComparer.Ordinal).ToArray(), ct))
+        foreach (var folder in await OrderFoldersByDependenciesAsync(FeatureFolders(backlogDir).ToArray(), ct))
         {
             var folderName = Path.GetFileName(folder);
             var relative = Rel(repoRoot, folder);
@@ -714,6 +717,34 @@ public sealed class BacklogImporter
                 skipped.Add($"unknown review level '{raw}' in {relative}, defaulted to light");
                 return PlanningReviewLevel.Light;
         }
+    }
+
+    private static List<string> FeatureFolders(string backlogDir)
+    {
+        var folders = new List<string>();
+        foreach (var folder in Directory.EnumerateDirectories(backlogDir).OrderBy(p => p, StringComparer.Ordinal))
+        {
+            if (File.Exists(Path.Combine(folder, "feature.md")) || Path.GetFileName(folder) == "_TEMPLATE")
+            {
+                folders.Add(folder);
+                continue;
+            }
+
+            var nested = Directory.EnumerateDirectories(folder)
+                .Where(child => File.Exists(Path.Combine(child, "feature.md")))
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+            if (nested.Count > 0)
+            {
+                folders.AddRange(nested);
+            }
+            else
+            {
+                folders.Add(folder);
+            }
+        }
+
+        return folders;
     }
 
     private static async Task<List<string>> OrderFoldersByDependenciesAsync(string[] folders, CancellationToken ct)
