@@ -31,6 +31,7 @@ public sealed class PlanningFeature
     public string? EstimateBucket { get; private set; }
     public DateTime? EstimatedAt { get; private set; }
     public string? EstimatedBy { get; private set; }
+    public Guid? EpicId { get; private set; }
     public int Version { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
