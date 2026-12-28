@@ -71,7 +71,8 @@ export function useEpicDrop(projectId: string): EpicDropController {
   const reassign = useMutation({
     mutationFn: ({ slug, epicId }: ReassignInput) =>
       updatePlanningFeature(projectId, slug, epicAssignmentBody(epicId)),
-    onMutate: ({ slug, epicId, epicName }): PlanningFeatureBoardItem[] | undefined => {
+    onMutate: async ({ slug, epicId, epicName }): Promise<PlanningFeatureBoardItem[] | undefined> => {
+      await queryClient.cancelQueries({ queryKey: boardKey });
       const snapshot = queryClient.getQueryData<PlanningFeatureBoardItem[]>(boardKey);
       if (snapshot !== undefined) {
         queryClient.setQueryData(boardKey, previewEpicAssignment(snapshot, slug, epicId, epicName));

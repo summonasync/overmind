@@ -154,16 +154,16 @@ export function RoadmapCanvas({
             />
           ) : null}
         </div>
+        {layout.archived.length > 0 ? (
+          <RoadmapArchivedEpics
+            groups={layout.archived}
+            projectId={projectId}
+            numbering={numbering}
+            estimateDisplay={estimateDisplay}
+            dragActive={dragSlug !== null}
+          />
+        ) : null}
       </RoadmapDndProvider>
-      {layout.archived.length > 0 ? (
-        <RoadmapArchivedEpics
-          groups={layout.archived}
-          projectId={projectId}
-          numbering={numbering}
-          estimateDisplay={estimateDisplay}
-          dragActive={dragSlug !== null}
-        />
-      ) : null}
     </div>
   );
 }

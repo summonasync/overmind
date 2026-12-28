@@ -23,13 +23,16 @@ export function RoadmapArchivedEpics({
   return (
     <details
       className={cn(
-        "rounded-lg border border-border bg-surface",
+        "mt-4 rounded-lg border border-border bg-surface",
         dragActive && "pointer-events-none opacity-50",
       )}
     >
       <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-muted hover:text-foreground">
         Archived epics ({groups.length})
       </summary>
+      <p className="px-3 pb-2 text-xs text-muted">
+        Drag a card onto a live epic column to reassign it.
+      </p>
       <div className="divide-y divide-border border-t border-border">
         {groups.map((group) => (
           <div key={group.epicId} className="space-y-3 p-3">
@@ -41,7 +44,6 @@ export function RoadmapArchivedEpics({
               estimateDisplay={estimateDisplay}
               fromEpicId={group.epicId}
               fromEpicName={group.name}
-              dragDisabled
             />
           </div>
         ))}

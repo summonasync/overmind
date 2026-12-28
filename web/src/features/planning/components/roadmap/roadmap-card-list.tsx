@@ -10,7 +10,6 @@ interface RoadmapCardListProps {
   estimateDisplay: EstimateDisplayMode;
   fromEpicId: string | null;
   fromEpicName: string | null;
-  dragDisabled?: boolean;
 }
 
 export function RoadmapCardList({
@@ -20,7 +19,6 @@ export function RoadmapCardList({
   estimateDisplay,
   fromEpicId,
   fromEpicName,
-  dragDisabled = false,
 }: RoadmapCardListProps) {
   if (members.length === 0) {
     return <p className="text-xs text-muted">No features yet.</p>;
@@ -37,7 +35,6 @@ export function RoadmapCardList({
           estimateDisplay={estimateDisplay}
           fromEpicId={fromEpicId}
           fromEpicName={fromEpicName}
-          dragDisabled={dragDisabled}
         />
       ))}
     </ul>
