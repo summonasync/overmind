@@ -19,6 +19,8 @@ export { FeaturePrioritySelect } from "./components/feature-priority-select";
 export { FeatureWorkspace } from "./components/feature-workspace";
 export { HumanInboxPanel } from "./components/human-inbox-panel";
 export { PlanningWorkflowSettings } from "./components/workflow-settings";
+export { RoadmapCanvas } from "./components/roadmap/roadmap-canvas";
+export { RoadmapEmptyState } from "./components/roadmap/roadmap-empty-state";
 export { TaskBoard } from "./components/task-board";
 export { TaskDependenciesPanel } from "./components/task-dependencies-panel";
 export { TaskEditor } from "./components/task-editor";
@@ -36,6 +38,8 @@ export {
   useWorkflowMutations,
 } from "./lib/use-planning";
 export { useFeatureTitle } from "./lib/use-feature-title";
+export { usePlanningView } from "./lib/use-planning-view";
+export type { PlanningView } from "./lib/planning-view";
 export { inboxHolderLabel, inboxRowHref } from "./lib/human-inbox";
 export {
   artifactVersionsQueryOptions,

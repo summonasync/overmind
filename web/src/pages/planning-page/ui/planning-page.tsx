@@ -18,12 +18,14 @@ import {
   FeatureForm,
   FeatureWorkspace,
   HumanInboxPanel,
+  RoadmapCanvas,
   filterBoardItems,
   useBoardFilters,
   useBoardSearch,
   usePlanningBoard,
   usePlanningFeature,
   usePlanningMutations,
+  usePlanningView,
   usePlanningWorkflow,
   estimateFormUpdate,
 } from "@/features/planning";
@@ -61,6 +63,9 @@ function PlanningPageContent() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PlanningFeatureBoardItem | null>(null);
   const [deleting, setDeleting] = useState<PlanningFeatureBoardItem | null>(null);
+  const { view, setView } = usePlanningView();
+
+  const openCreateEpic = () => {};
   const { data: editingFeature, error: editingError } = usePlanningFeature(
     projectId,
     editing?.slug ?? "",
@@ -165,13 +170,37 @@ function PlanningPageContent() {
       <PageBackLink href="/" label="All projects" />
       <TabHeader
         description={DASHBOARD_TAB_DESCRIPTION}
-        actions={<Button onClick={openCreate}>New feature</Button>}
+        actions={
+          <>
+            <div className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5">
+              <Button
+                variant={view === "board" ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={view === "board"}
+                onClick={() => setView("board")}
+              >
+                Board
+              </Button>
+              <Button
+                variant={view === "roadmap" ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={view === "roadmap"}
+                onClick={() => setView("roadmap")}
+              >
+                Roadmap
+              </Button>
+            </div>
+            <Button onClick={openCreate}>New feature</Button>
+          </>
+        }
       />
 
       <ErrorText error={activeError} />
       <HumanInboxPanel projectId={projectId} numbering={numbering} />
 
-      {loading ? (
+      {view === "roadmap" ? (
+        <RoadmapCanvas projectId={projectId} onCreateEpic={openCreateEpic} />
+      ) : loading ? (
         <LoadingState label="Loading features…" />
       ) : (
         <>
