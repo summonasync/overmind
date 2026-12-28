@@ -112,7 +112,8 @@ by name. `archived` filters (`true` | `false`); omit it for every epic. Cross-pr
 appear; a zero-epic project returns an empty list.
 
 **Lifecycle.** Epics are archive-only: `planning_archive_epic` is the only exit, there is no
-delete on this surface. Renaming rides the human door in this version — no adapter verb carries it.
+delete on this surface. Renaming rides `planning_rename_epic`; description edits stay on the
+HTTP PATCH door.
 
 ## planning_read_feature
 

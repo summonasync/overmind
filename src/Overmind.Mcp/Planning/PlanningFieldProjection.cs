@@ -40,7 +40,8 @@ internal static class PlanningFieldProjection
         "isBlocked", "blockedBy", "blocks", "claimedByAlias", "claimedByVendor", "claimedAt", "claimState",
         "claimedByHuman", "pinnedBranch", "pinnedWorktreePath", "lane", "codeSurfaces", "potentialOverlaps",
         "openDirectives", "openDirectiveCount", "missingSections",
-        "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand"
+        "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand",
+        "epicId", "epicName"
     ];
 
     private static readonly string[] CarriedArtifactFields = ["brief", "acTicked", "acTotal", "blocked", "blockedBy"];
