@@ -10,7 +10,7 @@ import {
 } from "@/features/planning/lib/roadmap-dnd-data";
 import type { RoadmapGroup } from "@/features/planning/lib/roadmap-groups";
 import { RoadmapCardList } from "./roadmap-card-list";
-import { RoadmapGroupHeader } from "./roadmap-group-header";
+import { RoadmapEpicHeader } from "./roadmap-epic-header";
 
 interface RoadmapEpicColumnProps {
   group: RoadmapGroup;
@@ -39,7 +39,7 @@ export function RoadmapEpicColumn({
         isOver && "border-primary bg-primary/5 ring-1 ring-primary/40",
       )}
     >
-      <RoadmapGroupHeader group={group} />
+      <RoadmapEpicHeader group={group} projectId={projectId} />
       <RoadmapCardList
         members={group.members}
         projectId={projectId}

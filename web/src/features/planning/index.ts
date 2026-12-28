@@ -8,6 +8,7 @@ export { BoardSearchInput } from "./components/board-search-input";
 export { CeremonyStepper } from "./components/ceremony-stepper";
 export { DeleteArtifactDialog } from "./components/delete-artifact-dialog";
 export { DriftPanel } from "./components/drift-panel";
+export { EpicForm } from "./components/epic-form";
 export { FeatureBoard } from "./components/feature-board";
 export { FeatureClaimChip } from "./components/feature-claim-chip";
 export { EstimateChip } from "./components/estimate-chip";

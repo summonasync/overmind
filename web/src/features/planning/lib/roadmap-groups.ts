@@ -15,6 +15,7 @@ export interface RoadmapProgress {
 export interface RoadmapGroup {
   epicId: string | null;
   name: string;
+  description: string | null;
   archived: boolean;
   counts: PlanningEpicCounts | null;
   members: PlanningFeatureBoardItem[];
@@ -128,6 +129,7 @@ export function buildRoadmapLayout(
     return {
       epicId: epic.id,
       name: epic.name,
+      description: epic.description,
       archived,
       counts,
       members,
@@ -143,6 +145,7 @@ export function buildRoadmapLayout(
       ? {
           epicId: null,
           name: ROADMAP_UNASSIGNED_NAME,
+          description: null,
           archived: false,
           counts: null,
           members: unassignedMembers,

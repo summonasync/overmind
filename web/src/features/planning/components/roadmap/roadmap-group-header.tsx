@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { featureStatusTone } from "@/features/planning/lib/status-tone";
 import { groupCounts, statusChips } from "@/features/planning/lib/roadmap-groups";
@@ -5,9 +6,10 @@ import type { RoadmapGroup } from "@/features/planning/lib/roadmap-groups";
 
 interface RoadmapGroupHeaderProps {
   group: RoadmapGroup;
+  actions?: ReactNode;
 }
 
-export function RoadmapGroupHeader({ group }: RoadmapGroupHeaderProps) {
+export function RoadmapGroupHeader({ group, actions }: RoadmapGroupHeaderProps) {
   const counts = groupCounts(group);
   const percent =
     group.progress.total > 0
@@ -17,9 +19,10 @@ export function RoadmapGroupHeader({ group }: RoadmapGroupHeaderProps) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="min-w-0 truncate text-sm font-semibold text-foreground" title={group.name}>
+        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground" title={group.name}>
           {group.name}
         </h3>
+        {actions}
         <span
           className="shrink-0 font-mono text-xs text-muted"
           title={`${percent}% done`}

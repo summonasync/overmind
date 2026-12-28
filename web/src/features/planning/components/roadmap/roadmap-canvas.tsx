@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/shared/ui/button";
 import { ErrorText } from "@/shared/ui/error-text";
 import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import { formatFeatureNumber } from "@/shared/lib/feature-number";
@@ -35,6 +36,7 @@ const SKELETON_CARD_COUNT = 2;
 const EMPTY_UNASSIGNED_GROUP: RoadmapGroup = {
   epicId: null,
   name: ROADMAP_UNASSIGNED_NAME,
+  description: null,
   archived: false,
   counts: null,
   members: [],
@@ -122,6 +124,11 @@ export function RoadmapCanvas({
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button size="sm" onClick={onCreateEpic}>
+          New epic
+        </Button>
+      </div>
       <RoadmapDropStatus
         error={drop.dropError}
         move={drop.lastMove}
