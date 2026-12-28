@@ -37,7 +37,7 @@ internal sealed record ToolMeasurement(
 
 internal static class ToolDescriptionScanner
 {
-    public const int ExpectedToolTypeCount = 21;
+    public const int ExpectedToolTypeCount = 22;
 
     private const BindingFlags ToolMethodFlags =
         BindingFlags.Public | BindingFlags.NonPublic
@@ -51,10 +51,11 @@ internal static class ToolDescriptionScanner
         "issues_list", "issues_promote", "issues_set_status", "lift_entry", "list_entries", "list_projects",
         "overmind_briefing", "overmind_notify", "overmind_onboard", "overmind_replies", "overmind_wake_peek",
         "overmind_wave_snapshot", "planning_ack_directive", "planning_add_feature_dependency",
-        "planning_append_directive", "planning_append_log", "planning_batch", "planning_claim_feature",
-        "planning_create_feature", "planning_create_lane", "planning_current_task", "planning_delete_artifact",
-        "planning_edit_log", "planning_export_backlog", "planning_feature_code", "planning_import_feature",
-        "planning_list_artifacts", "planning_list_feature_dependencies", "planning_list_features",
+        "planning_append_directive", "planning_append_log", "planning_archive_epic", "planning_batch",
+        "planning_claim_feature", "planning_create_epic", "planning_create_feature", "planning_create_lane",
+        "planning_current_task", "planning_delete_artifact", "planning_edit_log", "planning_export_backlog",
+        "planning_feature_code", "planning_import_feature", "planning_list_artifacts",
+        "planning_list_epics", "planning_list_feature_dependencies", "planning_list_features",
         "planning_list_lanes", "planning_materialize", "planning_materialize_status", "planning_move_feature",
         "planning_patch_artifact", "planning_patch_feature", "planning_pin_feature_code",
         "planning_read_artifact", "planning_read_artifact_diff", "planning_read_feature",

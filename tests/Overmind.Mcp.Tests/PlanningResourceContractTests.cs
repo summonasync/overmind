@@ -39,6 +39,36 @@ public class PlanningResourceContractTests : McpSessionTestBase
     }
 
     [Fact]
+    public async Task PlanningBoardResource_GroupsRowsUnderTheirEpic()
+    {
+        Stub.RouteGet($"/api/agent/projects/{Canned.ProjectId}/planning/features", EpicBoardJson);
+
+        var text = Canned.ResourceText(await Driver.ReadResourceAsync(
+            $"overmind://projects/{Canned.ProjectId}/planning/features"));
+
+        var platform = text.IndexOf("## Epic: Platform\n", StringComparison.Ordinal);
+        var first = text.IndexOf("- epic-b [ready] — Epic b · tasks 1/2 · spec validated · plan draft", StringComparison.Ordinal);
+        var second = text.IndexOf("- epic-a [draft] — Epic a · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
+        var unassigned = text.IndexOf("## No epic\n", StringComparison.Ordinal);
+        var loose = text.IndexOf("- loose [draft] — Loose · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
+
+        platform.ShouldBeGreaterThanOrEqualTo(0);
+        first.ShouldBeGreaterThan(platform);
+        second.ShouldBeGreaterThan(first);
+        unassigned.ShouldBeGreaterThan(second);
+        loose.ShouldBeGreaterThan(unassigned);
+    }
+
+    private const string EpicBoardJson =
+        """
+        [
+          {"slug":"epic-b","title":"Epic b","status":"ready","priority":"p2","specStatus":"validated","planStatus":"draft","taskTotal":2,"taskDone":1,"taskCounts":{},"isBlocked":false,"queuePosition":1,"epicId":"11111111-1111-1111-1111-111111111111","epic":"Platform","phase":"in progress"},
+          {"slug":"loose","title":"Loose","status":"draft","priority":"p2","specStatus":null,"planStatus":null,"taskTotal":0,"taskDone":0,"taskCounts":{},"isBlocked":false,"queuePosition":2,"phase":"drafting"},
+          {"slug":"epic-a","title":"Epic a","status":"draft","priority":"p2","specStatus":null,"planStatus":null,"taskTotal":0,"taskDone":0,"taskCounts":{},"isBlocked":false,"queuePosition":3,"epicId":"11111111-1111-1111-1111-111111111111","epic":"Platform","phase":"drafting"}
+        ]
+        """;
+
+    [Fact]
     public async Task PlanningFeatureResource_RendersSectionsInOrder()
     {
         var response = await Driver.ReadResourceAsync(

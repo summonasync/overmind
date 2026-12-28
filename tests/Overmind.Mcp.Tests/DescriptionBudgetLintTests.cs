@@ -11,7 +11,10 @@ internal static class DescriptionBudgets
     // 24_000 held until feature 275 added planning_set_estimate: the planning surface had 154
     // chars of slack, and a new tool costs ~600. Raised deliberately, with the new tool trimmed
     // to 598 chars (202 description + 396 parameters).
-    public const int RepoTotalMax = 24_500;
+    // 24_500 held until feature 287 added the epic family (create/list/archive): the surface had
+    // 24 chars of slack and three new tools cost ~460 after trimming. Raised deliberately with
+    // the epic descriptions at their leanest selection-critical form.
+    public const int RepoTotalMax = 25_000;
     public const int JournalFamilyTotalMax = 2_000;
 }
 
