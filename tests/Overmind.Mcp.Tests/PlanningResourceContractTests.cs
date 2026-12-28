@@ -1,4 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Overmind.Core;
+using Overmind.Host.Api.Contracts;
 using Shouldly;
 using Xunit;
 
@@ -59,14 +63,33 @@ public class PlanningResourceContractTests : McpSessionTestBase
         loose.ShouldBeGreaterThan(unassigned);
     }
 
-    private const string EpicBoardJson =
-        """
-        [
-          {"slug":"epic-b","title":"Epic b","status":"ready","priority":"p2","specStatus":"validated","planStatus":"draft","taskTotal":2,"taskDone":1,"taskCounts":{},"isBlocked":false,"queuePosition":1,"epicId":"11111111-1111-1111-1111-111111111111","epic":"Platform","phase":"in progress"},
-          {"slug":"loose","title":"Loose","status":"draft","priority":"p2","specStatus":null,"planStatus":null,"taskTotal":0,"taskDone":0,"taskCounts":{},"isBlocked":false,"queuePosition":2,"phase":"drafting"},
-          {"slug":"epic-a","title":"Epic a","status":"draft","priority":"p2","specStatus":null,"planStatus":null,"taskTotal":0,"taskDone":0,"taskCounts":{},"isBlocked":false,"queuePosition":3,"epicId":"11111111-1111-1111-1111-111111111111","epic":"Platform","phase":"drafting"}
-        ]
-        """;
+    private static readonly Guid EpicBoardEpicId = new("11111111-1111-1111-1111-111111111111");
+
+    private static readonly DateTime EpicBoardStamp = new(2026, 12, 28, 10, 0, 0, DateTimeKind.Utc);
+
+    private static readonly JsonSerializerOptions EpicBoardWireOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
+
+    private static readonly string EpicBoardJson = JsonSerializer.Serialize(
+        new[]
+        {
+            EpicRow("epic-b", "Epic b", PlanningFeatureStatus.Ready, 1, PlanningArtifactStatus.Validated,
+                PlanningArtifactStatus.Draft, 1, 2, EpicBoardEpicId, "Platform"),
+            EpicRow("loose", "Loose", PlanningFeatureStatus.Draft, 2, null, null, 0, 0),
+            EpicRow("epic-a", "Epic a", PlanningFeatureStatus.Draft, 3, null, null, 0, 0, EpicBoardEpicId, "Platform")
+        },
+        EpicBoardWireOptions);
+
+    private static PlanningFeatureBoardItem EpicRow(
+        string slug, string title, PlanningFeatureStatus status, int queuePosition,
+        PlanningArtifactStatus? specStatus, PlanningArtifactStatus? planStatus, int taskDone, int taskTotal,
+        Guid? epicId = null, string? epicName = null) =>
+        new(slug, title, status, FeaturePriority.P2, 1, specStatus, planStatus, taskTotal, taskDone,
+            new PlanningTaskCounts(0, 0, 0, taskDone, 0), EpicBoardStamp, EpicBoardStamp, false, queuePosition,
+            null, null, null, null, false, "drafting", null, 0,
+            EpicId: epicId, EpicName: epicName);
 
     [Fact]
     public async Task PlanningFeatureResource_RendersSectionsInOrder()

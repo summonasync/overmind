@@ -2,7 +2,7 @@
 
 Full per-tool contracts for the Overmind MCP adapter. Tool and parameter `[Description]`
 attributes carry only selection-critical prose (budget: ≤400 chars per tool description,
-≤120 per parameter, ≤800 per tool, ≤25,000 repo-wide, enforced by `DescriptionBudgetLintTests`).
+≤120 per parameter, ≤800 per tool, ≤25,500 repo-wide, enforced by `DescriptionBudgetLintTests`).
 Everything the description dropped — field enumerations, paging recipes, error behavior,
 resolution mechanics — lives here. One section per tool; the section heading is exactly the
 tool name, and that heading is the anchor (`docs/mcp-tool-contracts.md#<tool-name>`).
@@ -88,7 +88,7 @@ The full feature board of one project. Read-only and idempotent.
 `taskTotal`), `createdAt`, `updatedAt`, and on claimed entries the claim block
 (`claimedByAlias`, `claimedByVendor`, `claimedAt`, `claimState` alive | stale | ended, `released`
 only for the orphan whose holder session row is gone). Rows carry the epic membership when the
-feature is assigned: `epicId` plus the epic's `epic` name; unassigned features carry neither.
+feature is assigned: `epicId` plus the epic's `epicName`; unassigned features carry neither.
 `stale`, `ended` and `released` claims
 are take-over-able through `planning_claim_feature`; only a live holder blocks.
 
@@ -234,7 +234,7 @@ re-assignment replaces the previous epic and never stacks. An empty string clear
 assignment; omitting the argument keeps it untouched. The host validates the id at write time:
 unknown → 404 `MissingEpic`, epic of another project → 409 `EpicProjectMismatch`, archived epic
 → 409 `EpicArchived`. The move lands as a dated feature-log line. `planning_list_epics` is the
-id source; board, queue and single-feature reads project `epicId` plus the `epic` name.
+id source; board, queue and single-feature reads project `epicId` plus the `epicName`.
 
 ## planning_patch_feature
 
@@ -537,6 +537,26 @@ DELETE is a standing 409 `EpicDeleteRefused`, and this surface grows no delete v
 reads still show the archived epic's name; pushing MORE features into an archived epic is
 refused at the update door with 409 `EpicArchived`. Unknown epic → 404. Idempotent in effect —
 archiving an archived epic re-answers the row without a second state change.
+
+## planning_rename_epic
+
+Renames one epic over the HTTP PATCH door (`PATCH /api/projects/{projectId}/planning/epics/{epicId}`),
+the same door T2 named. The tool takes only `epicId` and `name`; renaming an archived epic is
+allowed, only the assignment door refuses archived epics.
+
+**Description rides along.** The PATCH door is a replace: a payload without `description`
+clears it (pinned by `Patch_WithoutDescription_ClearsIt`). A rename that wiped the epic's prose
+would be a data-loss side effect, so before the write the tool reads
+`planning_list_epics` and re-sends the epic's current description — present key when the epic
+carries one, absent key when it has none. A description edited between that read and the PATCH
+can be overwritten by the reread value; the tool never introduces a clearing write on its own.
+To actually clear a description, use the HTTP PATCH door directly with no `description` key.
+
+**Validation.** `name` is required (blank refused before any wire call), trimmed, capped at 200
+characters. Unknown epic → 404. The response is the updated epic row.
+
+**Idempotency.** Renaming to the name the epic already carries re-answers the row; `operationId`
+as in `planning_upsert_artifact`.
 
 ## planning_edit_log
 

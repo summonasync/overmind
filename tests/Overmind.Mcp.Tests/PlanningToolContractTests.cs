@@ -27,6 +27,7 @@ public class PlanningToolContractTests : McpSessionTestBase
             "planning_create_epic",
             "planning_list_epics",
             "planning_archive_epic",
+            "planning_rename_epic",
             "planning_read_feature",
             "planning_unclaim_feature",
             "planning_list_artifacts",
@@ -71,7 +72,7 @@ public class PlanningToolContractTests : McpSessionTestBase
             tools[tool]!["description"]!.GetValue<string>().ShouldContain(clause);
         }
 
-        tools.Keys.Count(name => name.StartsWith("planning_", StringComparison.Ordinal)).ShouldBe(44);
+        tools.Keys.Count(name => name.StartsWith("planning_", StringComparison.Ordinal)).ShouldBe(45);
     }
 
     [Fact]

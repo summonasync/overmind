@@ -14,7 +14,11 @@ internal static class DescriptionBudgets
     // 24_500 held until feature 287 added the epic family (create/list/archive): the surface had
     // 24 chars of slack and three new tools cost ~460 after trimming. Raised deliberately with
     // the epic descriptions at their leanest selection-critical form.
-    public const int RepoTotalMax = 25_000;
+    // 25_000 held until feature 287's fix loop added planning_rename_epic: the surface landed
+    // at the exact ceiling, so one new tool (description + 4 parameter descriptions, the shared
+    // operationId prose included) pushed the total 149 over. Raised deliberately, with the
+    // rename description at its leanest.
+    public const int RepoTotalMax = 25_500;
     public const int JournalFamilyTotalMax = 2_000;
 }
 

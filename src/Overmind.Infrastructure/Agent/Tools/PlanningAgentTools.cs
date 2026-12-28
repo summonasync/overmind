@@ -18,6 +18,7 @@ public static class PlanningAgentTools
             CreateEpicSpec(api),
             ListEpicsSpec(api),
             ArchiveEpicSpec(api),
+            RenameEpicSpec(api),
             SetFeatureStatusSpec(api),
             SetFeaturePrioritySpec(api),
             MoveFeatureSpec(api),
@@ -177,6 +178,49 @@ public static class PlanningAgentTools
             $"/api/projects/{AgentToolArgs.RequiredProjectId(args)}/planning/epics/{AgentToolArgs.RequiredGuid(args, "epicId")}/archive",
             new { },
             ct));
+
+    private static AgentToolSpec RenameEpicSpec(AgentLoopbackClient api) => new(
+        "planning_rename_epic",
+        "Renames an epic; the current description rides along, the rename never wipes it. Ids come from planning_list_epics.",
+        """
+        {"type":"object","properties":{"projectId":{"type":"string"},"epicId":{"type":"string"},"name":{"type":"string"}},"required":["projectId","epicId","name"]}
+        """,
+        async (args, ct) =>
+        {
+            var projectId = AgentToolArgs.RequiredProjectId(args);
+            var epicId = AgentToolArgs.RequiredGuid(args, "epicId");
+            var payload = new AgentToolPayload()
+                .Set("name", AgentToolArgs.RequiredString(args, "name"))
+                .Set("description", await EpicDescriptionAsync(api, projectId, epicId, ct));
+            return await api.PatchAsync(
+                $"/api/projects/{projectId}/planning/epics/{epicId}",
+                payload.Build(),
+                ct);
+        });
+
+    private static async Task<string?> EpicDescriptionAsync(
+        AgentLoopbackClient api, Guid projectId, Guid epicId, CancellationToken ct)
+    {
+        var epics = await api.GetAsync($"/api/projects/{projectId}/planning/epics", ct);
+        if (epics.ValueKind != JsonValueKind.Object ||
+            !epics.TryGetProperty("epics", out var rows) ||
+            rows.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var epic = rows.EnumerateArray().FirstOrDefault(row =>
+            row.ValueKind == JsonValueKind.Object &&
+            row.TryGetProperty("id", out var id) &&
+            id.ValueKind == JsonValueKind.String &&
+            Guid.TryParse(id.GetString(), out var parsed) &&
+            parsed == epicId);
+        return epic.ValueKind == JsonValueKind.Object &&
+            epic.TryGetProperty("description", out var description) &&
+            description.ValueKind == JsonValueKind.String
+                ? description.GetString()
+                : null;
+    }
 
     private static AgentToolSpec SetFeatureStatusSpec(AgentLoopbackClient api)
     {

@@ -136,6 +136,64 @@ public sealed class PlanningAgentToolsEpicTests : IDisposable
     }
 
     [Fact]
+    public async Task RenameEpic_PatchesTheEpicDoorWithTheTrimmedName()
+    {
+        var registry = CreateRegistry();
+        var projectId = Guid.NewGuid();
+        var epicId = Guid.NewGuid();
+
+        var result = await registry.InvokeAsync(
+            "planning_rename_epic",
+            JsonSerializer.SerializeToElement(new { projectId, epicId = epicId.ToString(), name = "  Platform 2.0  " }),
+            default,
+            CancellationToken.None);
+
+        result.TryGetProperty("error", out _).ShouldBeFalse(result.GetRawText());
+        _handler.Requested!.Method!.Method.ShouldBe("PATCH");
+        _handler.Requested.RequestUri!.AbsolutePath.ShouldBe($"/api/projects/{projectId}/planning/epics/{epicId}");
+        var body = await _handler.BodyAsync();
+        body.ShouldContain("\"name\":\"Platform 2.0\"");
+        body.ShouldNotContain("description");
+    }
+
+    [Fact]
+    public async Task RenameEpic_RidesTheCurrentDescriptionThroughTheReplaceDoor()
+    {
+        var projectId = Guid.NewGuid();
+        var epicId = Guid.NewGuid();
+        _handler.Responder = request => request.Method == HttpMethod.Get
+            ? $"{{\"epics\":[{{\"id\":\"{epicId}\",\"projectId\":\"{projectId}\",\"name\":\"Platform\",\"description\":\"Cross-cutting\",\"archived\":false}}]}}"
+            : "{}";
+        var registry = CreateRegistry();
+
+        var result = await registry.InvokeAsync(
+            "planning_rename_epic",
+            JsonSerializer.SerializeToElement(new { projectId, epicId = epicId.ToString(), name = "Platform 2.0" }),
+            default,
+            CancellationToken.None);
+
+        result.TryGetProperty("error", out _).ShouldBeFalse(result.GetRawText());
+        var body = await _handler.BodyAsync();
+        body.ShouldContain("\"name\":\"Platform 2.0\"");
+        body.ShouldContain("\"description\":\"Cross-cutting\"");
+    }
+
+    [Fact]
+    public async Task RenameEpic_WithBlankName_IsRefusedBeforeAnyRequest()
+    {
+        var registry = CreateRegistry();
+
+        var result = await registry.InvokeAsync(
+            "planning_rename_epic",
+            JsonSerializer.SerializeToElement(new { projectId = Guid.NewGuid(), epicId = Guid.NewGuid().ToString(), name = "  " }),
+            default,
+            CancellationToken.None);
+
+        result.GetProperty("error").GetString()!.ShouldContain("'name'");
+        _handler.Requested.ShouldBeNull();
+    }
+
+    [Fact]
     public void Build_ListsTheEpicFamilyAmongPlanningTools()
     {
         var registry = CreateRegistry();
@@ -144,6 +202,7 @@ public sealed class PlanningAgentToolsEpicTests : IDisposable
         names.ShouldContain("planning_create_epic");
         names.ShouldContain("planning_list_epics");
         names.ShouldContain("planning_archive_epic");
+        names.ShouldContain("planning_rename_epic");
     }
 
     private AgentToolRegistry CreateRegistry()
@@ -163,13 +222,15 @@ public sealed class PlanningAgentToolsEpicTests : IDisposable
     {
         public HttpRequestMessage? Requested { get; private set; }
 
+        public Func<HttpRequestMessage, string>? Responder { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requested = request;
             return await Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
-                Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+                Content = new StringContent(Responder?.Invoke(request) ?? "{}", System.Text.Encoding.UTF8, "application/json")
             });
         }
 

@@ -24,7 +24,7 @@ internal static class PlanningFieldProjection
         "phase", "briefExcerpt",
         "claimedByAlias", "claimedByVendor", "claimedAt", "claimState", "lane", "createdAt", "updatedAt",
         "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand",
-        "epicId", "epic"
+        "epicId", "epicName"
     ];
 
     internal static readonly string[] QueueFields =

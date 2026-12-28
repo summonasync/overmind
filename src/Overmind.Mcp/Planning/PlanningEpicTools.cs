@@ -81,4 +81,54 @@ public sealed class PlanningEpicTools
             new { },
             ct, operationId), readback: null, ct);
     }
+
+    [McpServerTool(Name = "planning_rename_epic", Destructive = false, Idempotent = true)]
+    [Description("Renames an epic; the current description rides along, the rename never wipes it.")]
+    public async Task<JsonElement> RenameEpic(
+        [Description("Epic id from planning_list_epics.")] Guid epicId,
+        [Description("New epic name.")] string name,
+        [Description("Optional project id.")] Guid? projectId = null,
+        [Description(OperationIdDescription)] Guid? operationId = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new McpException("name is required: the epic's display name on the board.");
+        }
+
+        var resolved = await _projects.ResolveAsync(projectId, create: false, "for the working directory", ct);
+        var description = await DescriptionOfAsync(resolved, epicId, ct);
+        var payload = new JsonObject { ["name"] = name.Trim() };
+        if (description is { } carried)
+        {
+            payload["description"] = carried;
+        }
+
+        return await _mutations.SendAsync(() => _api.PatchAsync(
+            $"/api/projects/{resolved}/planning/epics/{epicId}",
+            payload,
+            ct, operationId), readback: null, ct);
+    }
+
+    private async Task<string?> DescriptionOfAsync(Guid projectId, Guid epicId, CancellationToken ct)
+    {
+        var epics = await Guarded(() => _api.GetAsync($"/api/projects/{projectId}/planning/epics", ct));
+        if (epics.ValueKind != JsonValueKind.Object ||
+            !epics.TryGetProperty("epics", out var rows) ||
+            rows.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var epic = rows.EnumerateArray()
+            .FirstOrDefault(row => Guid.TryParse(StringOrNullOf(row, "id"), out var id) && id == epicId);
+        return StringOrNullOf(epic, "description");
+    }
+
+    private static string? StringOrNullOf(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object &&
+        element.TryGetProperty(property, out var value) &&
+        value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }

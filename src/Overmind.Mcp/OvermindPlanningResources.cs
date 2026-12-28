@@ -52,8 +52,8 @@ public sealed class OvermindPlanningResources
 
         var rows = board.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object).ToArray();
         var grouped = rows
-            .Where(item => StringOf(item, "epic").Length > 0)
-            .GroupBy(item => StringOf(item, "epic"), StringComparer.Ordinal);
+            .Where(item => EpicNameOf(item).Length > 0)
+            .GroupBy(EpicNameOf, StringComparer.Ordinal);
 
         foreach (var group in grouped)
         {
@@ -64,7 +64,7 @@ public sealed class OvermindPlanningResources
             }
         }
 
-        var unassigned = rows.Where(item => StringOf(item, "epic").Length == 0).ToArray();
+        var unassigned = rows.Where(item => EpicNameOf(item).Length == 0).ToArray();
         if (unassigned.Length > 0 && grouped.Any())
         {
             builder.Append("## No epic\n");
@@ -202,6 +202,9 @@ public sealed class OvermindPlanningResources
 
         return reason.Length > 0 ? $"{reason}\n" : string.Empty;
     }
+
+    private static string EpicNameOf(JsonElement item) =>
+        StringOf(item, "epicName");
 
     private static string KindOf(JsonElement artifact) =>
         StringOf(artifact, "kind");

@@ -40,6 +40,28 @@ public sealed class PlanningEpicToolContractTests : McpSessionTestBase
             200,
             EpicRowJson.Replace("%PROJECT%", Canned.ProjectId.ToString())
                 .Replace("\"archived\":false", "\"archived\":true"));
+        stub.Route(
+            "PATCH",
+            $"/api/projects/{Canned.ProjectId}/planning/epics/[^/]+",
+            req =>
+            {
+                var submitted = JsonNode.Parse(req.Body)!;
+                var row = new JsonObject
+                {
+                    ["id"] = "e1111111-1111-1111-1111-111111111111",
+                    ["projectId"] = Canned.ProjectId.ToString(),
+                    ["name"] = submitted["name"]!.GetValue<string>(),
+                    ["archived"] = false,
+                    ["createdAt"] = "2026-12-28T10:00:00Z",
+                    ["updatedAt"] = "2026-12-28T11:00:00Z"
+                };
+                if (submitted["description"] is { } description)
+                {
+                    row["description"] = description.GetValue<string>();
+                }
+
+                return new StubOvermindApi.Response(200, row.ToJsonString());
+            });
     }
 
     [Fact]
@@ -87,6 +109,58 @@ public sealed class PlanningEpicToolContractTests : McpSessionTestBase
 
         response["result"]!["isError"].ShouldBeNull();
         FindRequest("POST", $"/api/projects/{Canned.ProjectId}/planning/epics/{epicId}/archive");
+    }
+
+    [Fact]
+    public async Task RenameEpic_PatchesTheEpicDoorWithTheCurrentDescriptionRidingAlong()
+    {
+        var epicId = Guid.Parse("e1111111-1111-1111-1111-111111111111");
+        var response = await Driver.CallToolAsync("planning_rename_epic", new JsonObject
+        {
+            ["epicId"] = epicId.ToString(),
+            ["name"] = "  Platform 2.0  "
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+        var request = FindRequest("PATCH", $"/api/projects/{Canned.ProjectId}/planning/epics/{epicId}");
+        var body = JsonNode.Parse(request.Body)!.AsObject();
+        body["name"]!.GetValue<string>().ShouldBe("Platform 2.0");
+        body["description"]!.GetValue<string>().ShouldBe("Cross-cutting");
+    }
+
+    [Fact]
+    public async Task RenameEpic_WhenTheEpicCarriesNoDescription_SendsNameOnly()
+    {
+        var epicId = Guid.Parse("e1111111-1111-1111-1111-111111111111");
+        Stub.RouteGet(
+            $"/api/projects/{Canned.ProjectId}/planning/epics",
+            $$"""{"epics":[{{EpicRowJson.Replace("%PROJECT%", Canned.ProjectId.ToString()).Replace(",\"description\":\"Cross-cutting\"", string.Empty)}}]}""");
+
+        var response = await Driver.CallToolAsync("planning_rename_epic", new JsonObject
+        {
+            ["epicId"] = epicId.ToString(),
+            ["name"] = "Platform 2.0"
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+        var request = FindRequest("PATCH", $"/api/projects/{Canned.ProjectId}/planning/epics/{epicId}");
+        JsonNode.Parse(request.Body)!.AsObject().Select(pair => pair.Key).ShouldBe(["name"]);
+    }
+
+    [Fact]
+    public async Task RenameEpic_WithBlankName_IsRefusedBeforeAnyWire()
+    {
+        var response = await Driver.CallToolAsync("planning_rename_epic", new JsonObject
+        {
+            ["epicId"] = "e1111111-1111-1111-1111-111111111111",
+            ["name"] = "   "
+        });
+
+        var result = response["result"];
+        result.ShouldNotBeNull("expected a JSON-RPC result, got: " + response.ToJsonString());
+        result!["isError"]!.GetValue<bool>().ShouldBeTrue("expected a tool error, got: " + response.ToJsonString());
+        Stub.Requests.ShouldNotContain(r =>
+            r.Path.Contains("/planning/epics", StringComparison.Ordinal));
     }
 
     [Fact]
