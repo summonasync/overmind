@@ -101,5 +101,8 @@ public enum PlanningFailureCode
     EntryOutsideCallerProject,
     AgentCallerScopeUnverifiable,
     TriageAlreadyPromoted,
-    TriageNoteNotPromotable
+    TriageNoteNotPromotable,
+    MissingEpic,
+    EpicArchived,
+    EpicProjectMismatch
 }

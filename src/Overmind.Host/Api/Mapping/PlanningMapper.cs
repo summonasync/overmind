@@ -15,7 +15,8 @@ public static class PlanningMapper
         PlanningFeature feature, bool isBlocked, EstimateSizeTable sizes,
         AgentSessionLiveness? claimState = null,
         LaneHolderResponse? laneHolder = null, IReadOnlyList<FeatureOverlapRow>? overlaps = null,
-        int openDirectiveCount = 0)
+        int openDirectiveCount = 0,
+        IReadOnlyDictionary<Guid, string>? epicNames = null)
     {
         var artifacts = feature.Artifacts;
         var estimate = EstimateColumnsOf(
@@ -55,7 +56,9 @@ public static class PlanningMapper
             laneHolder ?? LaneHolderOf(feature, claimState),
             Overlaps(overlaps),
             estimate.Hours, estimate.Size, estimate.Bucket,
-            estimate.At, estimate.By, estimate.Band);
+            estimate.At, estimate.By, estimate.Band,
+            feature.EpicId,
+            EpicNameOf(feature, epicNames));
     }
 
     public static PlanningQueueItem ToQueueItem(
@@ -65,7 +68,8 @@ public static class PlanningMapper
         IReadOnlyList<FeatureOverlapRow>? overlaps = null,
         int openDirectiveCount = 0,
         PlanningMaterializationLag? lag = null,
-        string? laneBoundAlias = null)
+        string? laneBoundAlias = null,
+        IReadOnlyDictionary<Guid, string>? epicNames = null)
     {
         var blockers = OpenBlockerSlugs(feature, projectFeatures);
         var artifacts = feature.Artifacts;
@@ -114,7 +118,9 @@ public static class PlanningMapper
             lag?.Stale ?? false,
             IndependentTasks(artifacts),
             estimate.Hours, estimate.Size, estimate.Bucket,
-            estimate.At, estimate.By, estimate.Band);
+            estimate.At, estimate.By, estimate.Band,
+            feature.EpicId,
+            EpicNameOf(feature, epicNames));
     }
 
     // SQLite hands back Unspecified kind — the projection pins UTC so no client guesses a zone.
@@ -188,6 +194,21 @@ public static class PlanningMapper
         claimState == AgentSessionLiveness.Alive && feature.ClaimedByAlias is not null
             ? new LaneHolderResponse(feature.ClaimedByAlias, feature.ClaimedByVendor!, claimState.Value)
             : null;
+
+    private static string? EpicNameOf(
+        PlanningFeature feature, IReadOnlyDictionary<Guid, string>? epicNames) =>
+        feature.EpicId is { } epicId ? epicNames?.GetValueOrDefault(epicId) : null;
+
+    public static PlanningEpicCountsResponse ToEpicCounts(EpicRollupCounts counts) =>
+        new(counts.Draft, counts.Ready, counts.InProgress, counts.Review, counts.Done, counts.AwaitingHuman);
+
+    public static PlanningEpicGroupResponse[] ToEpicGroups(IEnumerable<EpicGroup> groups) =>
+        [.. groups.Select(g => new PlanningEpicGroupResponse(
+            g.EpicId, g.Name, g.Archived, ToEpicCounts(g.Counts)))];
+
+    public static IReadOnlyDictionary<Guid, string> EpicNamesByEpicId(
+        IEnumerable<PlanningEpic> epics) =>
+        epics.ToDictionary(e => e.Id, e => e.Name);
 
     public static int Readiness(PlanningFeature feature) =>
         (ArtifactStatus(feature.Artifacts, PlanningArtifactKind.Spec) == PlanningArtifactStatus.Validated ? 1 : 0) +
@@ -313,7 +334,8 @@ public static class PlanningMapper
         AgentSessionLiveness? claimState = null,
         string[]? codeSurfaces = null,
         IReadOnlyList<FeatureOverlapRow>? overlaps = null,
-        IReadOnlyList<PlanningDirective>? openDirectives = null)
+        IReadOnlyList<PlanningDirective>? openDirectives = null,
+        IReadOnlyDictionary<Guid, string>? epicNames = null)
     {
         var estimate = EstimateColumnsOf(
             feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
@@ -352,7 +374,9 @@ public static class PlanningMapper
             EstimateBucket: estimate.Bucket,
             EstimatedAt: estimate.At,
             EstimatedBy: estimate.By,
-            EstimateBand: estimate.Band);
+            EstimateBand: estimate.Band,
+            EpicId: feature.EpicId,
+            EpicName: EpicNameOf(feature, epicNames));
     }
 
     public static PlanningFeatureRosterResponse ToFeatureRosterResponse(
@@ -361,7 +385,8 @@ public static class PlanningMapper
         AgentSessionLiveness? claimState = null,
         string[]? codeSurfaces = null,
         IReadOnlyList<FeatureOverlapRow>? overlaps = null,
-        int openDirectiveCount = 0)
+        int openDirectiveCount = 0,
+        IReadOnlyDictionary<Guid, string>? epicNames = null)
     {
         var estimate = EstimateColumnsOf(
             feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
@@ -400,7 +425,9 @@ public static class PlanningMapper
             EstimateBucket: estimate.Bucket,
             EstimatedAt: estimate.At,
             EstimatedBy: estimate.By,
-            EstimateBand: estimate.Band);
+            EstimateBand: estimate.Band,
+            EpicId: feature.EpicId,
+            EpicName: EpicNameOf(feature, epicNames));
     }
 
     public static PlanningFeatureDependenciesResponse ToDependenciesResponse(FeatureDependencies dependencies)

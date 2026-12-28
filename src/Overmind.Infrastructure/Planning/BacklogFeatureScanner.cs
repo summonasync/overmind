@@ -32,7 +32,27 @@ public sealed class BacklogFeatureScanner(BacklogImporter importer)
                         continue;
                     }
 
-                    entries.Add(await ScanFolderAsync(projectId, projectRoot, folder, folderName, imported, ct));
+                    if (File.Exists(Path.Combine(folder, "feature.md")))
+                    {
+                        entries.Add(await ScanFolderAsync(projectId, projectRoot, folder, folderName, imported, ct));
+                        continue;
+                    }
+
+                    var nested = Directory.EnumerateDirectories(folder)
+                        .OrderBy(p => p, StringComparer.Ordinal)
+                        .Where(child => File.Exists(Path.Combine(child, "feature.md")))
+                        .ToList();
+                    if (nested.Count == 0)
+                    {
+                        entries.Add(await ScanFolderAsync(projectId, projectRoot, folder, folderName, imported, ct));
+                        continue;
+                    }
+
+                    foreach (var child in nested)
+                    {
+                        entries.Add(await ScanFolderAsync(
+                            projectId, projectRoot, child, Path.GetFileName(child), imported, ct));
+                    }
                 }
             }
         }

@@ -15,6 +15,10 @@ public static class PlanningAgentTools
             ReadFeatureSpec(api),
             CreateFeatureSpec(api),
             UpdateFeatureSpec(api),
+            CreateEpicSpec(api),
+            ListEpicsSpec(api),
+            ArchiveEpicSpec(api),
+            RenameEpicSpec(api),
             SetFeatureStatusSpec(api),
             SetFeaturePrioritySpec(api),
             MoveFeatureSpec(api),
@@ -89,21 +93,134 @@ public static class PlanningAgentTools
 
     private static AgentToolSpec UpdateFeatureSpec(AgentLoopbackClient api) => new(
         "planning_update_feature",
-        "Partial edit of a feature: title, body, priority, lane or codeSurfaces. logNote is mandatory and lands in the feature log — always say why. A priority change moves the feature to the tail of its band.",
+        "Partial edit of a feature: title, body, priority, lane, codeSurfaces or epicId. logNote is mandatory and lands in the feature log — always say why. A priority change moves the feature to the tail of its band.",
         """
-        {"type":"object","properties":{"projectId":{"type":"string"},"slug":{"type":"string"},"title":{"type":"string"},"body":{"type":"string"},"priority":{"type":"string"},"lane":{"type":"string"},"codeSurfaces":{"type":"array","items":{"type":"string"}},"logNote":{"type":"string"}},"required":["projectId","slug","logNote"]}
+        {"type":"object","properties":{"projectId":{"type":"string"},"slug":{"type":"string"},"title":{"type":"string"},"body":{"type":"string"},"priority":{"type":"string"},"lane":{"type":"string"},"codeSurfaces":{"type":"array","items":{"type":"string"}},"epicId":{"type":"string"},"logNote":{"type":"string"}},"required":["projectId","slug","logNote"]}
         """,
         async (args, ct) => await api.PostAsync(
             $"{ProjectPath(AgentToolArgs.RequiredProjectId(args))}/features/{Uri.EscapeDataString(AgentToolArgs.RequiredString(args, "slug"))}/update",
+            EpicPayload(args),
+            ct));
+
+    private static Dictionary<string, object?> EpicPayload(JsonElement args)
+    {
+        var payload = new AgentToolPayload()
+            .Set("title", AgentToolArgs.OptionalString(args, "title"))
+            .Set("body", AgentToolArgs.OptionalString(args, "body"))
+            .Set("priority", AgentToolArgs.OptionalString(args, "priority"))
+            .Set("lane", AgentToolArgs.OptionalString(args, "lane"))
+            .Set("codeSurfaces", AgentToolArgs.OptionalRaw(args, "codeSurfaces"))
+            .Set("logNote", AgentToolArgs.OptionalString(args, "logNote"));
+
+        if (EpicIntent(args) is { } intent)
+        {
+            payload.Set("setEpic", true);
+            payload.Set("epicId", intent.EpicId);
+        }
+
+        return payload.Build();
+    }
+
+    private static (Guid? EpicId, bool Clear)? EpicIntent(JsonElement args)
+    {
+        if (!args.TryGetProperty("epicId", out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw EpicArgError();
+        }
+
+        var raw = value.GetString()!;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return (null, true);
+        }
+
+        return Guid.TryParse(raw, out var epicId) ? (epicId, false) : throw EpicArgError();
+    }
+
+    private static ArgumentException EpicArgError() =>
+        new("Argument 'epicId' must be a GUID string, or an empty string to clear the assignment.");
+
+    private static AgentToolSpec CreateEpicSpec(AgentLoopbackClient api) => new(
+        "planning_create_epic",
+        "Creates an epic on the project: name plus optional description. Epics group features; membership rides planning_update_feature epicId.",
+        """
+        {"type":"object","properties":{"projectId":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"}},"required":["projectId","name"]}
+        """,
+        async (args, ct) => await api.PostAsync(
+            $"/api/projects/{AgentToolArgs.RequiredProjectId(args)}/planning/epics",
             new AgentToolPayload()
-                .Set("title", AgentToolArgs.OptionalString(args, "title"))
-                .Set("body", AgentToolArgs.OptionalString(args, "body"))
-                .Set("priority", AgentToolArgs.OptionalString(args, "priority"))
-                .Set("lane", AgentToolArgs.OptionalString(args, "lane"))
-                .Set("codeSurfaces", AgentToolArgs.OptionalRaw(args, "codeSurfaces"))
-                .Set("logNote", AgentToolArgs.OptionalString(args, "logNote"))
+                .Set("name", AgentToolArgs.RequiredString(args, "name"))
+                .Set("description", AgentToolArgs.OptionalString(args, "description"))
                 .Build(),
             ct));
+
+    private static AgentToolSpec ListEpicsSpec(AgentLoopbackClient api) => new(
+        "planning_list_epics",
+        "Lists the project's epics with ids, names and archive flags. Optional archived filter; omit it for every epic.",
+        """
+        {"type":"object","properties":{"projectId":{"type":"string"},"archived":{"type":"boolean"}},"required":["projectId"]}
+        """,
+        async (args, ct) => await api.GetAsync(
+            AgentToolArgs.BuildQuery($"/api/projects/{AgentToolArgs.RequiredProjectId(args)}/planning/epics", args, "archived"), ct));
+
+    private static AgentToolSpec ArchiveEpicSpec(AgentLoopbackClient api) => new(
+        "planning_archive_epic",
+        "Archives an epic — the only lifecycle exit it has, hard delete does not exist. Features assigned to it keep the reference.",
+        """
+        {"type":"object","properties":{"projectId":{"type":"string"},"epicId":{"type":"string"}},"required":["projectId","epicId"]}
+        """,
+        async (args, ct) => await api.PostAsync(
+            $"/api/projects/{AgentToolArgs.RequiredProjectId(args)}/planning/epics/{AgentToolArgs.RequiredGuid(args, "epicId")}/archive",
+            new { },
+            ct));
+
+    private static AgentToolSpec RenameEpicSpec(AgentLoopbackClient api) => new(
+        "planning_rename_epic",
+        "Renames an epic; the current description rides along, the rename never wipes it. Ids come from planning_list_epics.",
+        """
+        {"type":"object","properties":{"projectId":{"type":"string"},"epicId":{"type":"string"},"name":{"type":"string"}},"required":["projectId","epicId","name"]}
+        """,
+        async (args, ct) =>
+        {
+            var projectId = AgentToolArgs.RequiredProjectId(args);
+            var epicId = AgentToolArgs.RequiredGuid(args, "epicId");
+            var payload = new AgentToolPayload()
+                .Set("name", AgentToolArgs.RequiredString(args, "name"))
+                .Set("description", await EpicDescriptionAsync(api, projectId, epicId, ct));
+            return await api.PatchAsync(
+                $"/api/projects/{projectId}/planning/epics/{epicId}",
+                payload.Build(),
+                ct);
+        });
+
+    private static async Task<string?> EpicDescriptionAsync(
+        AgentLoopbackClient api, Guid projectId, Guid epicId, CancellationToken ct)
+    {
+        var epics = await api.GetAsync($"/api/projects/{projectId}/planning/epics", ct);
+        if (epics.ValueKind != JsonValueKind.Object ||
+            !epics.TryGetProperty("epics", out var rows) ||
+            rows.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var epic = rows.EnumerateArray().FirstOrDefault(row =>
+            row.ValueKind == JsonValueKind.Object &&
+            row.TryGetProperty("id", out var id) &&
+            id.ValueKind == JsonValueKind.String &&
+            Guid.TryParse(id.GetString(), out var parsed) &&
+            parsed == epicId);
+        return epic.ValueKind == JsonValueKind.Object &&
+            epic.TryGetProperty("description", out var description) &&
+            description.ValueKind == JsonValueKind.String
+                ? description.GetString()
+                : null;
+    }
 
     private static AgentToolSpec SetFeatureStatusSpec(AgentLoopbackClient api)
     {

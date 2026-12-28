@@ -575,11 +575,12 @@ public static class AgentPlanningApi
             var estimate = await PlanningEstimateDoor.FromWireAsync(
                 request.SetEstimate, request.EstimateHours, request.EstimateSize,
                 request.EstimateBucket, request.EstimatedBy, http, db, ct);
+            var epic = request.SetEpic ? new EpicWrite(request.EpicId) : null;
 
             var feature = await service.UpdateAsync(
                 projectId, slug, request.Title, request.Body,
                 priority, updateLogNote!, PlanningLogSource.Agent, request.Lane, request.CodeSurfaces,
-                estimate, ct);
+                estimate, epic, ct: ct);
 
             var table = await sizes.LoadAsync(ct);
             var estimateEcho = PlanningEstimateDoor.EstimateColumns(feature, table);

@@ -38,6 +38,9 @@ public sealed class AgentLoopbackClient(HttpClient http)
     public async Task<JsonElement> PutAsync(string path, object body, CancellationToken ct) =>
         await SendAsync(() => http.SendAsync(Build(HttpMethod.Put, path, body, null), ct), "PUT " + path, ct);
 
+    public async Task<JsonElement> PatchAsync(string path, object body, CancellationToken ct) =>
+        await SendAsync(() => http.SendAsync(Build(HttpMethod.Patch, path, body, null), ct), "PATCH " + path, ct);
+
     public async Task<JsonElement> PutAsync(string path, object body, AgentCaller caller, CancellationToken ct) =>
         await SendAsync(() => http.SendAsync(Build(HttpMethod.Put, path, body, caller), ct), "PUT " + path, ct);
 

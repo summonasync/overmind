@@ -8,20 +8,22 @@ namespace Overmind.Infrastructure.Planning;
 internal static class MirrorPlanRenderer
 {
     public static List<MirrorFilePlan> BuildPlans(
-        string root, List<PlanningFeature> features, List<PlanningMaterializedFile> rows)
+        string root, List<PlanningFeature> features, List<PlanningMaterializedFile> rows,
+        IReadOnlyList<PlanningEpic> epics)
     {
         var slugById = features.ToDictionary(f => f.Id, f => f.Slug);
         var blockerOrders = BlockerOrdersByTaskId(features);
+        var layout = MirrorEpicLayout.Build(epics, features);
         var plans = new List<MirrorFilePlan>();
 
         foreach (var feature in features)
         {
             var (featurePart, slugPart) = BacklogNaming.SplitSlug(feature.Slug);
-            var directory = $"BACKLOG/{feature.Slug}";
+            var directory = layout.FeatureDirectory(feature);
 
             plans.Add(MirrorFilePlan.Create(
                 root, feature.Id, $"{directory}/feature.md",
-                FeatureDocument(feature, featurePart, slugPart, slugById)));
+                FeatureDocument(feature, featurePart, slugPart, slugById, layout.EpicName(feature))));
 
             foreach (var artifact in feature.Artifacts.Where(a =>
                          a.Kind is PlanningArtifactKind.Spec or PlanningArtifactKind.Plan or PlanningArtifactKind.Result))
@@ -180,7 +182,8 @@ internal static class MirrorPlanRenderer
     }
 
     private static string FeatureDocument(
-        PlanningFeature feature, string featurePart, string slugPart, IReadOnlyDictionary<Guid, string> slugById)
+        PlanningFeature feature, string featurePart, string slugPart, IReadOnlyDictionary<Guid, string> slugById,
+        string? epicName)
     {
         var builder = new StringBuilder();
         builder.Append("---\n");
@@ -188,6 +191,11 @@ internal static class MirrorPlanRenderer
         builder.Append($"slug: {slugPart}\n");
         builder.Append($"status: {FeatureStatus(feature.Status)}\n");
         builder.Append($"priority: {PriorityText(feature.Priority)}\n");
+        if (epicName is not null)
+        {
+            builder.Append($"{FrontmatterKeyRegistry.EpicKey}: {FrontmatterLine(epicName)}\n");
+        }
+
         AppendEstimate(builder, feature.EstimateHours, feature.EstimateSize, feature.EstimateBucket,
             feature.EstimatedAt, feature.EstimatedBy);
         builder.Append($"version: {feature.Version}\n");

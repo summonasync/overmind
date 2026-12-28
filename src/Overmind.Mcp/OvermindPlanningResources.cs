@@ -17,7 +17,7 @@ public sealed class OvermindPlanningResources
     }
 
     [McpServerResource(UriTemplate = "overmind://projects/{id}/planning/features", Name = "project-planning-features", Title = "Project planning board", MimeType = "text/markdown")]
-    [Description("The planning board of a project: one markdown line per feature with status, task progress and spec/plan validation.")]
+    [Description("The planning board of a project: feature lines with status, task progress and spec/plan validation, grouped under their epic when the project carries epics.")]
     public async Task<string> GetBoard(Guid id, CancellationToken ct)
     {
         var board = await Guarded(() => _api.GetAsync($"/api/agent/projects/{id}/planning/features", ct));
@@ -50,15 +50,40 @@ public sealed class OvermindPlanningResources
             return builder.ToString();
         }
 
-        foreach (var item in board.EnumerateArray())
+        var rows = board.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object).ToArray();
+        var grouped = rows
+            .Where(item => EpicNameOf(item).Length > 0)
+            .GroupBy(EpicNameOf, StringComparer.Ordinal);
+
+        foreach (var group in grouped)
         {
-            builder.Append($"- {StringOf(item, "slug")} [{StringOf(item, "status")}] — {StringOf(item, "title")}");
-            builder.Append($" · tasks {IntOf(item, "taskDone")}/{IntOf(item, "taskTotal")}");
-            builder.Append($" · spec {StatusOf(item, "specStatus")}");
-            builder.Append($" · plan {StatusOf(item, "planStatus")}\n");
+            builder.Append($"## Epic: {group.Key}\n");
+            foreach (var item in group)
+            {
+                AppendBoardRow(builder, item);
+            }
+        }
+
+        var unassigned = rows.Where(item => EpicNameOf(item).Length == 0).ToArray();
+        if (unassigned.Length > 0 && grouped.Any())
+        {
+            builder.Append("## No epic\n");
+        }
+
+        foreach (var item in unassigned)
+        {
+            AppendBoardRow(builder, item);
         }
 
         return builder.ToString();
+    }
+
+    private static void AppendBoardRow(StringBuilder builder, JsonElement item)
+    {
+        builder.Append($"- {StringOf(item, "slug")} [{StringOf(item, "status")}] — {StringOf(item, "title")}");
+        builder.Append($" · tasks {IntOf(item, "taskDone")}/{IntOf(item, "taskTotal")}");
+        builder.Append($" · spec {StatusOf(item, "specStatus")}");
+        builder.Append($" · plan {StatusOf(item, "planStatus")}\n");
     }
 
     private static string RenderFeature(JsonElement feature)
@@ -177,6 +202,9 @@ public sealed class OvermindPlanningResources
 
         return reason.Length > 0 ? $"{reason}\n" : string.Empty;
     }
+
+    private static string EpicNameOf(JsonElement item) =>
+        StringOf(item, "epicName");
 
     private static string KindOf(JsonElement artifact) =>
         StringOf(artifact, "kind");

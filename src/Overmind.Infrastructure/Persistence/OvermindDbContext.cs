@@ -53,6 +53,7 @@ public sealed class OvermindDbContext : DbContext
     public DbSet<FeatureClaimSpan> FeatureClaimSpans => Set<FeatureClaimSpan>();
     public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();
     public DbSet<GraphNodePosition> GraphNodePositions => Set<GraphNodePosition>();
+    public DbSet<PlanningEpic> PlanningEpics => Set<PlanningEpic>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -606,6 +607,28 @@ public sealed class OvermindDbContext : DbContext
         {
             builder.HasKey(p => new { p.NodeKind, p.NodeId });
             builder.Property(p => p.NodeId).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<PlanningEpic>(builder =>
+        {
+            builder.HasOne<Project>()
+                .WithMany()
+                .HasForeignKey(e => e.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Property(e => e.Name).HasMaxLength(PlanningEpic.MaxNameLength);
+            builder.Property(e => e.Description).HasMaxLength(SoftCap.Ceiling(PlanningEpic.MaxDescriptionLength));
+            builder.Property(e => e.Archived).HasDefaultValue(false);
+
+            builder.HasIndex(e => e.ProjectId);
+        });
+
+        modelBuilder.Entity<PlanningFeature>(builder =>
+        {
+            builder.HasOne<PlanningEpic>()
+                .WithMany()
+                .HasForeignKey(f => f.EpicId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

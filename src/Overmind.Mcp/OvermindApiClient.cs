@@ -95,6 +95,9 @@ public sealed class OvermindApiClient
     public Task<JsonElement> PutAsync(string path, object body, CancellationToken ct, Guid? operationId = null) =>
         SendAsync(() => SendJsonAsync(HttpMethod.Put, path, body, operationId, ct), "PUT " + path, ct);
 
+    public Task<JsonElement> PatchAsync(string path, object body, CancellationToken ct, Guid? operationId = null) =>
+        SendAsync(() => SendJsonAsync(HttpMethod.Patch, path, body, operationId, ct), "PATCH " + path, ct);
+
     private async Task<HttpResponseMessage> SendJsonAsync(
         HttpMethod method, string path, object body, Guid? operationId, CancellationToken ct)
     {

@@ -123,7 +123,7 @@ public sealed partial class PlanningFeatureService
         PlanningFeatureStatus? status, FeaturePriority? priority = null,
         string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
         EstimateWrite? estimate = null, PlanningLogSource estimateSource = PlanningLogSource.Ui,
-        CancellationToken ct = default)
+        EpicWrite? epic = null, CancellationToken ct = default)
     {
         var projectExists = await _db.Projects.AnyAsync(p => p.Id == projectId, ct);
         if (!projectExists)
@@ -166,6 +166,8 @@ public sealed partial class PlanningFeatureService
             feature.SetCodeSurfaces(CodeSurfacesJson.Serialize(codeSurfaces), PlanningLogSource.Ui);
         }
 
+        await ApplyEpicAsync(feature, epic, estimateSource, ct);
+
         var doneFlip = false;
         if (status.HasValue && status.Value != feature.Status)
         {
@@ -206,7 +208,7 @@ public sealed partial class PlanningFeatureService
         Guid projectId, string slug, string? title, string? body,
         FeaturePriority? priority, string logNote, PlanningLogSource source,
         string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
-        EstimateWrite? estimate = null, CancellationToken ct = default)
+        EstimateWrite? estimate = null, EpicWrite? epic = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(logNote))
         {
@@ -246,6 +248,8 @@ public sealed partial class PlanningFeatureService
         {
             feature.SetCodeSurfaces(CodeSurfacesJson.Serialize(codeSurfaces));
         }
+
+        await ApplyEpicAsync(feature, epic, source, ct);
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
@@ -395,6 +399,48 @@ public sealed partial class PlanningFeatureService
         var birthed = LaneService.Birth(projectId, trimmed, roster);
         _db.PlanningLanes.Add(birthed);
         return birthed.Name;
+    }
+
+    private async Task ApplyEpicAsync(
+        PlanningFeature feature, EpicWrite? epic, PlanningLogSource source, CancellationToken ct)
+    {
+        if (epic is null)
+        {
+            return;
+        }
+
+        if (epic.EpicId is not { } epicId)
+        {
+            if (feature.SetEpic(null))
+            {
+                feature.AppendLog("epic cleared", source);
+            }
+
+            return;
+        }
+
+        var target = await _db.PlanningEpics
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == epicId, ct);
+        if (target is null)
+        {
+            throw PlanningException.MissingEpic(epicId);
+        }
+
+        if (target.ProjectId != feature.ProjectId)
+        {
+            throw PlanningException.EpicProjectMismatch(epicId, target.ProjectId, feature.ProjectId);
+        }
+
+        if (target.Archived)
+        {
+            throw PlanningException.EpicArchived(epicId, target.Name);
+        }
+
+        if (feature.SetEpic(epicId))
+        {
+            feature.AppendLog($"epic set: '{target.Name}'", source);
+        }
     }
 
     private async Task RetireEmptyLanesAsync(Guid projectId, PlanningFeature? actor, CancellationToken ct)

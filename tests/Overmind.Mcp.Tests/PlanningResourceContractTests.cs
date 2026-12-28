@@ -1,4 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Overmind.Core;
+using Overmind.Host.Api.Contracts;
 using Shouldly;
 using Xunit;
 
@@ -37,6 +41,55 @@ public class PlanningResourceContractTests : McpSessionTestBase
 
         FindRequest("GET", $"/api/agent/projects/{Canned.ProjectId}/planning/features");
     }
+
+    [Fact]
+    public async Task PlanningBoardResource_GroupsRowsUnderTheirEpic()
+    {
+        Stub.RouteGet($"/api/agent/projects/{Canned.ProjectId}/planning/features", EpicBoardJson);
+
+        var text = Canned.ResourceText(await Driver.ReadResourceAsync(
+            $"overmind://projects/{Canned.ProjectId}/planning/features"));
+
+        var platform = text.IndexOf("## Epic: Platform\n", StringComparison.Ordinal);
+        var first = text.IndexOf("- epic-b [ready] — Epic b · tasks 1/2 · spec validated · plan draft", StringComparison.Ordinal);
+        var second = text.IndexOf("- epic-a [draft] — Epic a · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
+        var unassigned = text.IndexOf("## No epic\n", StringComparison.Ordinal);
+        var loose = text.IndexOf("- loose [draft] — Loose · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
+
+        platform.ShouldBeGreaterThanOrEqualTo(0);
+        first.ShouldBeGreaterThan(platform);
+        second.ShouldBeGreaterThan(first);
+        unassigned.ShouldBeGreaterThan(second);
+        loose.ShouldBeGreaterThan(unassigned);
+    }
+
+    private static readonly Guid EpicBoardEpicId = new("11111111-1111-1111-1111-111111111111");
+
+    private static readonly DateTime EpicBoardStamp = new(2026, 12, 28, 10, 0, 0, DateTimeKind.Utc);
+
+    private static readonly JsonSerializerOptions EpicBoardWireOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
+
+    private static readonly string EpicBoardJson = JsonSerializer.Serialize(
+        new[]
+        {
+            EpicRow("epic-b", "Epic b", PlanningFeatureStatus.Ready, 1, PlanningArtifactStatus.Validated,
+                PlanningArtifactStatus.Draft, 1, 2, EpicBoardEpicId, "Platform"),
+            EpicRow("loose", "Loose", PlanningFeatureStatus.Draft, 2, null, null, 0, 0),
+            EpicRow("epic-a", "Epic a", PlanningFeatureStatus.Draft, 3, null, null, 0, 0, EpicBoardEpicId, "Platform")
+        },
+        EpicBoardWireOptions);
+
+    private static PlanningFeatureBoardItem EpicRow(
+        string slug, string title, PlanningFeatureStatus status, int queuePosition,
+        PlanningArtifactStatus? specStatus, PlanningArtifactStatus? planStatus, int taskDone, int taskTotal,
+        Guid? epicId = null, string? epicName = null) =>
+        new(slug, title, status, FeaturePriority.P2, 1, specStatus, planStatus, taskTotal, taskDone,
+            new PlanningTaskCounts(0, 0, 0, taskDone, 0), EpicBoardStamp, EpicBoardStamp, false, queuePosition,
+            null, null, null, null, false, "drafting", null, 0,
+            EpicId: epicId, EpicName: epicName);
 
     [Fact]
     public async Task PlanningFeatureResource_RendersSectionsInOrder()

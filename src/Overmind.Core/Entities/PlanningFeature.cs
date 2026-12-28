@@ -31,6 +31,7 @@ public sealed class PlanningFeature
     public string? EstimateBucket { get; private set; }
     public DateTime? EstimatedAt { get; private set; }
     public string? EstimatedBy { get; private set; }
+    public Guid? EpicId { get; private set; }
     public int Version { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -336,6 +337,18 @@ public sealed class PlanningFeature
         }
 
         Lane = normalized;
+        return true;
+    }
+
+    public bool SetEpic(Guid? epicId)
+    {
+        if (EpicId == epicId)
+        {
+            return false;
+        }
+
+        EpicId = epicId;
+        UpdatedAt = DateTime.UtcNow;
         return true;
     }
 

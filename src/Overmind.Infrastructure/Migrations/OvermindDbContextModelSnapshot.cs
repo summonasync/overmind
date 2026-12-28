@@ -766,6 +766,42 @@ namespace Overmind.Infrastructure.Migrations
                     b.ToTable("PlanningDirectives");
                 });
 
+            modelBuilder.Entity("Overmind.Core.PlanningEpic", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Archived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2440)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("PlanningEpics");
+                });
+
             modelBuilder.Entity("Overmind.Core.PlanningFeature", b =>
                 {
                     b.Property<Guid>("Id")
@@ -800,6 +836,9 @@ namespace Overmind.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("EpicId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("EstimateBucket")
@@ -863,6 +902,8 @@ namespace Overmind.Infrastructure.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EpicId");
 
                     b.HasIndex("ProjectId", "Slug")
                         .IsUnique();
@@ -1685,8 +1726,22 @@ namespace Overmind.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Overmind.Core.PlanningEpic", b =>
+                {
+                    b.HasOne("Overmind.Core.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Overmind.Core.PlanningFeature", b =>
                 {
+                    b.HasOne("Overmind.Core.PlanningEpic", null)
+                        .WithMany()
+                        .HasForeignKey("EpicId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Overmind.Core.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")

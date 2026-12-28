@@ -24,6 +24,10 @@ public class PlanningToolContractTests : McpSessionTestBase
         [
             "planning_claim_feature",
             "planning_list_features",
+            "planning_create_epic",
+            "planning_list_epics",
+            "planning_archive_epic",
+            "planning_rename_epic",
             "planning_read_feature",
             "planning_unclaim_feature",
             "planning_list_artifacts",
@@ -68,7 +72,7 @@ public class PlanningToolContractTests : McpSessionTestBase
             tools[tool]!["description"]!.GetValue<string>().ShouldContain(clause);
         }
 
-        tools.Keys.Count(name => name.StartsWith("planning_", StringComparison.Ordinal)).ShouldBe(41);
+        tools.Keys.Count(name => name.StartsWith("planning_", StringComparison.Ordinal)).ShouldBe(45);
     }
 
     [Fact]
@@ -2378,7 +2382,7 @@ public class PlanningToolContractTests : McpSessionTestBase
 
         var description = tools["planning_update_feature"]!["description"]!.GetValue<string>();
         description.ShouldBe(
-            "Edits a feature's title, body, priority, lane or codeSurfaces; logNote is mandatory. " +
+            "Edits a feature's title, body, priority, lane, codeSurfaces or epic membership; logNote is mandatory. " +
             "Status: planning_set_feature_status; one section: planning_patch_feature.");
 
         var section = ContractsDoc.Section("planning_update_feature");

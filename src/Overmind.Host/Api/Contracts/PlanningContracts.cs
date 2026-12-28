@@ -43,7 +43,9 @@ public sealed record PlanningFeatureBoardItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EpicId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EpicName = null);
 
 public sealed record PlanningQueueItem(
     string Slug,
@@ -84,11 +86,29 @@ public sealed record PlanningQueueItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EpicId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EpicName = null);
 
 public sealed record PlanningTaskCounts(int Todo, int InProgress, int Review, int Done, int Blocked);
 
-public sealed record PlanningQueueResponse(PlanningQueueItem[] Items);
+public sealed record PlanningEpicCountsResponse(
+    int Draft,
+    int Ready,
+    int InProgress,
+    int Review,
+    int Done,
+    int AwaitingHuman);
+
+public sealed record PlanningEpicGroupResponse(
+    Guid? EpicId,
+    string Name,
+    bool Archived,
+    PlanningEpicCountsResponse Counts);
+
+public sealed record PlanningQueueResponse(
+    PlanningQueueItem[] Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanningEpicGroupResponse[]? Groups = null);
 
 public sealed record HumanInboxResponse(Guid ProjectId, HumanInboxItemResponse[] Items);
 
@@ -113,17 +133,21 @@ public sealed record CreatePlanningFeatureRequest(
 
 // SetEstimate replaces the whole triple: System.Text.Json cannot tell an absent key from an
 // explicit null, so clearing is scoped to the flag — under it a null member clears that field.
+// SetEpic scopes membership the same way: under the flag a null EpicId clears the assignment,
+// without the flag the membership is untouched.
 public sealed record UpdatePlanningFeatureRequest(
     string? Title, string? Body, PlanningFeatureStatus? Status, string? Priority = null, string? Lane = null,
     string[]? CodeSurfaces = null,
     bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
-    string? EstimateBucket = null, string? EstimatedBy = null);
+    string? EstimateBucket = null, string? EstimatedBy = null,
+    bool SetEpic = false, Guid? EpicId = null);
 
 public sealed record UpdatePlanningFeatureByAgentRequest(
     string? Title, string? Body, string? Priority, string LogNote, string? Lane = null,
     string[]? CodeSurfaces = null,
     bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
-    string? EstimateBucket = null, string? EstimatedBy = null);
+    string? EstimateBucket = null, string? EstimatedBy = null,
+    bool SetEpic = false, Guid? EpicId = null);
 
 public sealed record SetPlanningFeaturePriorityRequest(string Priority);
 
@@ -237,7 +261,9 @@ public sealed record PlanningFeatureResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EpicId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EpicName = null);
 
 public sealed record OpenDirectiveResponse(
     Guid Id,
@@ -291,7 +317,9 @@ public sealed record PlanningFeatureRosterResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimateBucket = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? EstimatedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EstimatedBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EstimateBandEntry? EstimateBand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EpicId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EpicName = null);
 
 public sealed record AddPlanningFeatureDependencyRequest(string BlockedBy);
 
@@ -729,3 +757,22 @@ public sealed record RescueCandidateResponse(
     string? PinnedBranch,
     string? PinnedWorktreePath,
     DateTime UpdatedAt);
+
+public sealed record CreatePlanningEpicRequest(string Name, string? Description = null);
+
+public sealed record UpdatePlanningEpicRequest(string Name, string? Description = null);
+
+public sealed record PlanningEpicRowResponse(
+    Guid Id,
+    Guid ProjectId,
+    string Name,
+    string? Description,
+    bool Archived,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanningEpicCountsResponse? Counts = null);
+
+public sealed record PlanningEpicsResponse(
+    PlanningEpicRowResponse[] Epics,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<object>? Warnings = null);

@@ -8,6 +8,7 @@ namespace Overmind.Infrastructure.Planning;
 public sealed class FrontmatterKeyRegistry
 {
     public const string DependenciesKey = "depends_on";
+    public const string EpicKey = "epic";
 
     public const string EstimateHoursKey = "estimate_hours";
     public const string EstimateSizeKey = "estimate_size";

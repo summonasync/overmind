@@ -23,7 +23,8 @@ internal static class PlanningFieldProjection
         "taskDone", "taskTotal", "taskCounts", "independentTasks", "readiness", "blockedBy", "isBlocked",
         "phase", "briefExcerpt",
         "claimedByAlias", "claimedByVendor", "claimedAt", "claimState", "lane", "createdAt", "updatedAt",
-        "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand"
+        "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand",
+        "epicId", "epicName"
     ];
 
     internal static readonly string[] QueueFields =
@@ -39,7 +40,8 @@ internal static class PlanningFieldProjection
         "isBlocked", "blockedBy", "blocks", "claimedByAlias", "claimedByVendor", "claimedAt", "claimState",
         "claimedByHuman", "pinnedBranch", "pinnedWorktreePath", "lane", "codeSurfaces", "potentialOverlaps",
         "openDirectives", "openDirectiveCount", "missingSections",
-        "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand"
+        "estimateHours", "estimateSize", "estimateBucket", "estimatedAt", "estimatedBy", "estimateBand",
+        "epicId", "epicName"
     ];
 
     private static readonly string[] CarriedArtifactFields = ["brief", "acTicked", "acTotal", "blocked", "blockedBy"];

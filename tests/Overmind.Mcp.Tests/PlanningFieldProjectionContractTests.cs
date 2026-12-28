@@ -352,6 +352,44 @@ public class PlanningFieldProjectionContractTests : McpSessionTestBase
     }
 
     [Fact]
+    public async Task EpicNameField_SlicesToTheWireKeyTheRowsCarry()
+    {
+        Stub.RouteGet(
+            $"/api/agent/projects/{Canned.ProjectId}/planning/features",
+            """[{"slug":"demo-feature","title":"Demo feature","status":"inProgress","priority":"p1","version":4,"specStatus":"validated","planStatus":"draft","taskTotal":2,"taskDone":1,"taskCounts":{"todo":0,"inProgress":1,"review":0,"done":1,"blocked":0},"createdAt":"2026-09-08T09:00:00Z","updatedAt":"2026-09-10T08:00:00Z","isBlocked":false,"queuePosition":2,"claimedByAlias":null,"claimedByVendor":null,"claimedAt":null,"claimState":null,"claimedByHuman":false,"phase":"in progress","briefExcerpt":null,"epicId":"11111111-1111-1111-1111-111111111111","epicName":"Platform"}]""");
+
+        var response = await Driver.CallToolAsync("planning_list_features", new JsonObject
+        {
+            ["projectId"] = Canned.ProjectId.ToString(),
+            ["fields"] = "slug,epicName"
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+
+        var rows = JsonNode.Parse(Canned.ToolResultText(response))!.AsArray();
+        rows.Count.ShouldBe(1);
+
+        var row = rows[0]!.AsObject();
+        row.Select(pair => pair.Key).ShouldBe(["slug", "epicName"]);
+        row["epicName"]!.GetValue<string>().ShouldBe("Platform");
+    }
+
+    [Theory]
+    [InlineData("planning_list_features")]
+    [InlineData("planning_task_queue")]
+    public async Task RetiredEpicField_RejectedAsUnknown_BeforeAnyHttp(string tool)
+    {
+        var response = await Driver.CallToolAsync(tool, new JsonObject
+        {
+            ["projectId"] = Canned.ProjectId.ToString(),
+            ["fields"] = "epic"
+        });
+
+        ToolErrorText(response).ShouldContain("Allowed fields:");
+        Stub.Requests.ShouldNotContain(r => r.Path.Contains("/planning/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ReadFeature_EstimateBandField_SlicesToRequestedKeysOnly()
     {
         var response = await Driver.CallToolAsync("planning_read_feature", new JsonObject
@@ -365,6 +403,27 @@ public class PlanningFieldProjectionContractTests : McpSessionTestBase
 
         var feature = JsonNode.Parse(Canned.ToolResultText(response))!.AsObject();
         feature.Select(pair => pair.Key).ShouldBe(["slug"]);
+    }
+
+    [Fact]
+    public async Task ReadFeature_EpicNameField_IsAllowedAndSlicesToTheWireKeyThePayloadCarries()
+    {
+        Stub.RouteGet(
+            $"/api/agent/projects/{Canned.ProjectId}/planning/features/{Canned.PlanningSlug}",
+            """{"slug":"demo-feature","title":"Demo feature","body":"<goal>Ship.</goal>","status":"inProgress","priority":"p1","version":4,"createdAt":"2026-09-08T10:00:00Z","updatedAt":"2026-09-10T08:00:00Z","artifacts":[],"isBlocked":false,"epicId":"11111111-1111-1111-1111-111111111111","epicName":"Platform"}""");
+
+        var response = await Driver.CallToolAsync("planning_read_feature", new JsonObject
+        {
+            ["projectId"] = Canned.ProjectId.ToString(),
+            ["slug"] = Canned.PlanningSlug,
+            ["fields"] = "slug,epicName"
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+
+        var feature = JsonNode.Parse(Canned.ToolResultText(response))!.AsObject();
+        feature.Select(pair => pair.Key).ShouldBe(["slug", "epicName"]);
+        feature["epicName"]!.GetValue<string>().ShouldBe("Platform");
     }
 
     private static string ToolErrorText(JsonNode response)
