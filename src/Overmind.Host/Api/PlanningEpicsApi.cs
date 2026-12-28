@@ -2,7 +2,9 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Overmind.Core;
 using Overmind.Host.Api.Contracts;
+using Overmind.Host.Api.Mapping;
 using Overmind.Infrastructure.Persistence;
+using Overmind.Infrastructure.Planning;
 
 namespace Overmind.Host.Api;
 
@@ -68,7 +70,25 @@ public static class PlanningEpicsApi
         }
 
         var epics = await query.OrderBy(e => e.Name).ToListAsync(ct);
-        return Results.Ok(new PlanningEpicsResponse([.. epics.Select(ToRow)]));
+        var rollups = epics.Count == 0
+            ? new Dictionary<Guid, EpicRollupCounts>()
+            : await EpicRollupsAsync(db, projectId, epics, ct);
+        return Results.Ok(new PlanningEpicsResponse(
+            [.. epics.Select(e => ToRow(e) with { Counts = PlanningMapper.ToEpicCounts(rollups.GetValueOrDefault(e.Id, EpicRollupCounts.Empty)) })]));
+    }
+
+    private static async Task<IReadOnlyDictionary<Guid, EpicRollupCounts>> EpicRollupsAsync(
+        OvermindDbContext db, Guid projectId, IReadOnlyList<PlanningEpic> epics, CancellationToken ct)
+    {
+        var features = await db.PlanningFeatures
+            .AsNoTracking()
+            .Include(f => f.Artifacts)
+            .Where(f => f.ProjectId == projectId && f.EpicId != null)
+            .ToListAsync(ct);
+
+        return epics.ToDictionary(
+            e => e.Id,
+            e => EpicRollupProjection.Counts(features.Where(f => f.EpicId == e.Id)));
     }
 
     internal static async Task<IResult> Update(

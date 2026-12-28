@@ -43,6 +43,9 @@ public static class PlanningQueueApi
         var overlapIndex = await PlanningFeaturesApi.OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
         var table = await sizes.LoadAsync(ct);
+        var epics = await PlanningFeaturesApi.EpicRowsAsync(db, projectId, ct);
+        var epicNames = PlanningMapper.EpicNamesByEpicId(epics);
+        var rollup = EpicRollupProjection.Groups(features, epics);
         return Results.Ok(new PlanningQueueResponse(queue
             .Take(limit ?? queue.Count)
             .Select(f => PlanningMapper.ToQueueItem(
@@ -51,8 +54,10 @@ public static class PlanningQueueApi
                 overlapIndex.GetValueOrDefault(f.Id),
                 directiveCounts.GetValueOrDefault(f.Id),
                 lag,
-                laneBoundAliases.GetValueOrDefault(f.Lane ?? string.Empty)))
-            .ToArray()));
+                laneBoundAliases.GetValueOrDefault(f.Lane ?? string.Empty),
+                epicNames))
+            .ToArray(),
+            rollup.Count > 0 ? PlanningMapper.ToEpicGroups(rollup) : null));
     }
 
     internal static async Task<IResult> QueueMove(
@@ -105,13 +110,15 @@ public static class PlanningQueueApi
         var overlapIndex = await PlanningFeaturesApi.OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
         var table = await sizes.LoadAsync(ct);
+        var epicNames = await PlanningFeaturesApi.EpicNamesAsync(db, projectId, [moved], ct);
         return Results.Ok(PlanningMapper.ToQueueItem(
             moved, features.ToDictionary(f => f.Id), table, claimLiveness.GetValueOrDefault(moved.Id),
             laneHolders.GetValueOrDefault(moved.Lane ?? string.Empty),
             overlapIndex.GetValueOrDefault(moved.Id),
             directiveCounts.GetValueOrDefault(moved.Id),
             lag,
-            laneBoundAliases.GetValueOrDefault(moved.Lane ?? string.Empty)));
+            laneBoundAliases.GetValueOrDefault(moved.Lane ?? string.Empty),
+            epicNames));
     }
 
     internal static async Task<IResult> Reorder(
@@ -157,6 +164,9 @@ public static class PlanningQueueApi
         var overlapIndex = await PlanningFeaturesApi.OverlapIndexAsync(db, projectId, ct);
         var directiveCounts = await directives.OpenCountsAsync(projectId, ct);
         var table = await sizes.LoadAsync(ct);
+        var epics = await PlanningFeaturesApi.EpicRowsAsync(db, projectId, ct);
+        var epicNames = PlanningMapper.EpicNamesByEpicId(epics);
+        var rollup = EpicRollupProjection.Groups(features, epics);
         return Results.Ok(new PlanningQueueResponse(features
             .Where(f => f.Priority == priority && f.Status != PlanningFeatureStatus.Done)
             .OrderBy(f => f.QueuePosition)
@@ -166,8 +176,10 @@ public static class PlanningQueueApi
                 overlapIndex.GetValueOrDefault(f.Id),
                 directiveCounts.GetValueOrDefault(f.Id),
                 lag,
-                laneBoundAliases.GetValueOrDefault(f.Lane ?? string.Empty)))
-            .ToArray()));
+                laneBoundAliases.GetValueOrDefault(f.Lane ?? string.Empty),
+                epicNames))
+            .ToArray(),
+            rollup.Count > 0 ? PlanningMapper.ToEpicGroups(rollup) : null));
     }
 
     private static async Task<IReadOnlyDictionary<string, string?>> LaneBoundAliasesAsync(

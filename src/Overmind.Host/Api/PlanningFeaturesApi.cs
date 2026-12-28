@@ -104,6 +104,7 @@ public static class PlanningFeaturesApi
             .ToListAsync(ct);
 
         var projectFeatures = features.ToDictionary(f => f.Id);
+        var epicNames = await EpicNamesAsync(db, projectId, features, ct);
         var claimLiveness = await claims.ClaimLivenessAsync(projectId, features, ct);
         var laneHolders = PlanningMapper.LaneHoldersByLane(features, claimLiveness);
         var overlapIndex = await OverlapIndexAsync(db, projectId, ct);
@@ -115,7 +116,8 @@ public static class PlanningFeaturesApi
                 claimLiveness.GetValueOrDefault(f.Id),
                 laneHolders.GetValueOrDefault(f.Lane ?? string.Empty),
                 overlapIndex.GetValueOrDefault(f.Id),
-                directiveCounts.GetValueOrDefault(f.Id)))
+                directiveCounts.GetValueOrDefault(f.Id),
+                epicNames))
             .ToArray());
     }
 
@@ -205,6 +207,7 @@ public static class PlanningFeaturesApi
         var table = await sizes.LoadAsync(ct);
         var claimState = (await claims.ClaimLivenessAsync(projectId, [feature], ct))
             .GetValueOrDefault(feature.Id);
+        var epicNames = await EpicNamesAsync(db, projectId, [feature], ct);
         var overlapIndex = await OverlapIndexAsync(db, projectId, ct);
         var openDirectives = await directives.ListOpenAsync(feature.Id, ct);
         var requested = AgentPlanningApi.RequestedSections(sections);
@@ -218,7 +221,8 @@ public static class PlanningFeaturesApi
                 feature, await dependencies.ListDependenciesAsync(projectId, slug, ct), table,
                 await BlockedStatesAsync(taskDependencies, feature, ct), claimState,
                 overlaps: overlapIndex.GetValueOrDefault(feature.Id),
-                openDirectiveCount: openDirectives.Count);
+                openDirectiveCount: openDirectives.Count,
+                epicNames: epicNames);
             return Results.Ok(Narrow(roster, sliced));
         }
 
@@ -226,7 +230,8 @@ public static class PlanningFeaturesApi
             feature, await dependencies.ListDependenciesAsync(projectId, slug, ct), table,
             await BlockedStatesAsync(taskDependencies, feature, ct), claimState,
             overlaps: overlapIndex.GetValueOrDefault(feature.Id),
-            openDirectives: openDirectives);
+            openDirectives: openDirectives,
+            epicNames: epicNames);
         return Results.Ok(Narrow(response, sliced));
     }
 
@@ -428,6 +433,25 @@ public static class PlanningFeaturesApi
             .Where(f => f.ProjectId == projectId)
             .Select(f => new CodeSurfaceFeatureRow(f.Id, f.Slug, f.Status, f.ClaimSessionId, f.CodeSurfaces))
             .ToListAsync(ct));
+
+    internal static async Task<IReadOnlyList<PlanningEpic>> EpicRowsAsync(
+        OvermindDbContext db, Guid projectId, CancellationToken ct) =>
+        await db.PlanningEpics
+            .AsNoTracking()
+            .Where(e => e.ProjectId == projectId)
+            .OrderBy(e => e.Name)
+            .ToListAsync(ct);
+
+    internal static async Task<IReadOnlyDictionary<Guid, string>> EpicNamesAsync(
+        OvermindDbContext db, Guid projectId, IReadOnlyCollection<PlanningFeature> features, CancellationToken ct)
+    {
+        if (features.All(f => f.EpicId is null))
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return (await EpicRowsAsync(db, projectId, ct)).ToDictionary(e => e.Id, e => e.Name);
+    }
 
     private static IResult InvalidValue(string field, string[] allowed) =>
         Results.ValidationProblem(new Dictionary<string, string[]>
