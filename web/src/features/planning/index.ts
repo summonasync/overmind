@@ -23,6 +23,7 @@ export { TaskBoard } from "./components/task-board";
 export { TaskDependenciesPanel } from "./components/task-dependencies-panel";
 export { TaskEditor } from "./components/task-editor";
 export {
+  useEpicMutations,
   useHumanInbox,
   useMaterializeMutation,
   usePlanningBoard,
@@ -40,6 +41,8 @@ export {
   artifactVersionsQueryOptions,
   boardQueryOptions,
   driftQueryOptions,
+  epicsQueryOptions,
+  epicsKeys,
   featureQueryOptions,
   humanInboxQueryOptions,
   planningKeys,
@@ -47,6 +50,12 @@ export {
 } from "./queries";
 export { updatePlanningFeature } from "./api";
 export { movePlanningFeatureQueue } from "./api";
+export {
+  archivePlanningEpic,
+  createPlanningEpic,
+  listPlanningEpics,
+  updatePlanningEpic,
+} from "./api";
 export type { PlanningQueueMove, PlanningQueueMoveValues } from "./api";
 export { compareBoardItems } from "./lib/board-order";
 export { compareBoardItemsByEstimate } from "./lib/board-order";
@@ -118,6 +127,7 @@ export {
 } from "./types";
 export type {
   CreatePlanningArtifactValues,
+  CreatePlanningEpicValues,
   EstimateBand,
   EstimateBandBasis,
   EstimateDisplayMode,
@@ -131,6 +141,9 @@ export type {
   PlanningDocumentKind,
   PlanningDriftItem,
   PlanningDriftKind,
+  PlanningEpicCounts,
+  PlanningEpicListItem,
+  PlanningEpicsListResponse,
   PlanningFeatureBoardItem,
   PlanningFeatureDependencyEntry,
   PlanningFeatureDependenciesResponse,
@@ -151,6 +164,7 @@ export type {
   PlanningTab,
   PlanningWorkflowResponse,
   UpdatePlanningArtifactValues,
+  UpdatePlanningEpicValues,
   UpdatePlanningFeatureValues,
   UpdatePlanningWorkflowValues,
 } from "./types";

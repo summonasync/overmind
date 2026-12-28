@@ -6,6 +6,7 @@ import {
   listHumanInbox,
   listPlanningBoard,
   listPlanningDrift,
+  listPlanningEpics,
 } from "@/features/planning/api";
 import { LIVE_SYNC_INTERVAL_MS } from "@/shared/lib/live-sync";
 
@@ -19,6 +20,12 @@ export const planningKeys = {
   workflow: (projectId: string) => [...planningKeys.all, "workflow", projectId] as const,
   drift: (projectId: string) => [...planningKeys.all, "drift", projectId] as const,
   inbox: (projectId: string) => [...planningKeys.all, "inbox", projectId] as const,
+};
+
+export const epicsKeys = {
+  all: [...planningKeys.all, "epics"] as const,
+  list: (projectId: string, filter?: { archived?: boolean }) =>
+    [...epicsKeys.all, projectId, filter ?? {}] as const,
 };
 
 export const boardQueryOptions = (projectId: string) =>
@@ -70,6 +77,14 @@ export const humanInboxQueryOptions = (projectId: string) =>
   queryOptions({
     queryKey: planningKeys.inbox(projectId),
     queryFn: () => listHumanInbox(projectId),
+    enabled: projectId.length > 0,
+    refetchInterval: LIVE_SYNC_INTERVAL_MS,
+  });
+
+export const epicsQueryOptions = (projectId: string, filter?: { archived?: boolean }) =>
+  queryOptions({
+    queryKey: epicsKeys.list(projectId, filter),
+    queryFn: () => listPlanningEpics(projectId, filter?.archived),
     enabled: projectId.length > 0,
     refetchInterval: LIVE_SYNC_INTERVAL_MS,
   });
