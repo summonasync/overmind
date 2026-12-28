@@ -651,4 +651,20 @@ public sealed class PlanningException : Exception
             $"Entry '{entryId}' is in state '{state}' and cannot be promoted. Only a live note leaves a trace on " +
             "the board: a lifted, superseded or buried note would gain a provenance edge nothing reads, and the " +
             "note itself stays as it is.");
+
+    public static PlanningException MissingEpic(Guid epicId) =>
+        new(PlanningFailureKind.NotFound, PlanningFailureCode.MissingEpic,
+            $"Epic '{epicId}' was not found in this project.");
+
+    public static PlanningException EpicArchived(Guid epicId, string epicName) =>
+        new(PlanningFailureKind.RuleViolation, PlanningFailureCode.EpicArchived,
+            $"Epic '{epicName}' is archived; features cannot join an archived epic.",
+            "Unarchive the epic first, or assign the feature to a live epic of the same project.");
+
+    public static PlanningException EpicProjectMismatch(
+        Guid epicId, Guid epicProjectId, Guid featureProjectId) =>
+        new(PlanningFailureKind.RuleViolation, PlanningFailureCode.EpicProjectMismatch,
+            $"Epic '{epicId}' belongs to project '{epicProjectId}', not to project '{featureProjectId}' — " +
+            "one epic is one project board, and membership never crosses projects.",
+            $"Assign the feature to an epic of project '{featureProjectId}'.");
 }

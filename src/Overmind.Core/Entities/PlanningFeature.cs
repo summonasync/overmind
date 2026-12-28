@@ -340,6 +340,18 @@ public sealed class PlanningFeature
         return true;
     }
 
+    public bool SetEpic(Guid? epicId)
+    {
+        if (EpicId == epicId)
+        {
+            return false;
+        }
+
+        EpicId = epicId;
+        UpdatedAt = DateTime.UtcNow;
+        return true;
+    }
+
     public bool SetCodeSurfaces(string? surfacesJson, PlanningLogSource? source = null)
     {
         if (string.Equals(CodeSurfaces, surfacesJson, StringComparison.Ordinal))

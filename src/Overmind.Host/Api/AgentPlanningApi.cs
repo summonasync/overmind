@@ -579,7 +579,7 @@ public static class AgentPlanningApi
             var feature = await service.UpdateAsync(
                 projectId, slug, request.Title, request.Body,
                 priority, updateLogNote!, PlanningLogSource.Agent, request.Lane, request.CodeSurfaces,
-                estimate, ct);
+                estimate, ct: ct);
 
             var table = await sizes.LoadAsync(ct);
             var estimateEcho = PlanningEstimateDoor.EstimateColumns(feature, table);

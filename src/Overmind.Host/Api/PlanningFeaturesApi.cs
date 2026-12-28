@@ -370,7 +370,7 @@ public static class PlanningFeaturesApi
             await service.UpdateAsync(
                 projectId, slug, request.Title, request.Body, request.Status, priority,
                 request.Lane, request.CodeSurfaces,
-                estimate, LogSourceFor(http), ct);
+                estimate, LogSourceFor(http), ct: ct);
         }
         catch (PlanningException ex)
         {
