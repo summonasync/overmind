@@ -48,6 +48,10 @@ public sealed class PlanningMaterializer : IPlanningMaterializer
             .OrderBy(f => f.Slug)
             .ToListAsync(ct);
 
+        var epics = await _db.PlanningEpics
+            .Where(e => e.ProjectId == projectId)
+            .ToListAsync(ct);
+
         var entries = await _db.ContextEntries
             .Include(e => e.EntryTags)
             .ThenInclude(t => t.Tag)
@@ -60,7 +64,7 @@ public sealed class PlanningMaterializer : IPlanningMaterializer
         var refused = new List<PlanningMaterializationSkip>();
         var quarantined = new List<PlanningMaterializationSkip>();
         var quarantinedStalePaths = new HashSet<string>(PathGuard.PathComparer);
-        var plans = MirrorPlanRenderer.BuildPlans(root, features, rows);
+        var plans = MirrorPlanRenderer.BuildPlans(root, features, rows, epics);
         plans.AddRange(MirrorPlanRenderer.BuildEntryPlans(root, entries, rows));
         var otherRoot = OtherRoot(project, strategy);
 
