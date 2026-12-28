@@ -24,7 +24,6 @@ interface RoadmapFeatureCardProps {
   estimateDisplay: EstimateDisplayMode;
   fromEpicId: string | null;
   fromEpicName: string | null;
-  dragDisabled?: boolean;
 }
 
 const STATUS_ACCENT: Record<PlanningFeatureStatus, string> = {
@@ -42,13 +41,11 @@ export function RoadmapFeatureCard({
   estimateDisplay,
   fromEpicId,
   fromEpicName,
-  dragDisabled = false,
 }: RoadmapFeatureCardProps) {
   const { attributes, isDragging, listeners, setNodeRef, setActivatorNodeRef, transform } =
     useDraggable({
       id: roadmapFeatureDragId(item.slug),
       data: roadmapFeatureDragData(item.slug, fromEpicId, fromEpicName),
-      disabled: dragDisabled,
     });
   const style: CSSProperties | undefined =
     transform === null ? undefined : { transform: roadmapDragTransform(transform) };
@@ -65,7 +62,7 @@ export function RoadmapFeatureCard({
       className={cn(
         "flex flex-col gap-1.5 rounded-md border border-border border-l-2 bg-surface p-2.5",
         STATUS_ACCENT[item.status],
-        dragDisabled ? undefined : "cursor-grab active:cursor-grabbing",
+        "cursor-grab active:cursor-grabbing",
         isDragging && "opacity-40",
       )}
     >

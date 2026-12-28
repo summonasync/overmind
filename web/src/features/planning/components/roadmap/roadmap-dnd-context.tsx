@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   closestCenter,
   pointerWithin,
@@ -76,7 +77,10 @@ export function RoadmapDndProvider({
   onDragChange,
   resolveGhostCard,
 }: RoadmapDndProviderProps) {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor),
+  );
   const [dragActive, setDragActive] = useState(false);
   const [ghost, setGhost] = useState<RoadmapDragGhostCard | null>(null);
 
