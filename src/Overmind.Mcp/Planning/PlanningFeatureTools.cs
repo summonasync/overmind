@@ -209,7 +209,7 @@ public sealed class PlanningFeatureTools
     }
 
     [McpServerTool(Name = "planning_update_feature", Destructive = false, Idempotent = false)]
-    [Description("Edits a feature's title, body, priority, lane or codeSurfaces; logNote is mandatory. Status: planning_set_feature_status; one section: planning_patch_feature.")]
+    [Description("Edits a feature's title, body, priority, lane, codeSurfaces or epic membership; logNote is mandatory. Status: planning_set_feature_status; one section: planning_patch_feature.")]
     public async Task<JsonElement> UpdateFeature(
         [Description("Feature slug.")] string slug,
         [Description("Why the edit happened (log line).")] string logNote,
@@ -218,6 +218,7 @@ public sealed class PlanningFeatureTools
         [Description("New priority; omit to keep.")] string? priority = null,
         [Description("Lane name to assign; empty clears.")] string? lane = null,
         [Description("Repo-relative globs this feature touches.")] string[]? codeSurfaces = null,
+        [Description("Epic id to assign; empty clears, omit keeps.")] string? epicId = null,
         [Description("Optional project id.")] Guid? projectId = null,
         [Description(OperationIdDescription)] Guid? operationId = null,
         CancellationToken ct = default)
@@ -247,6 +248,19 @@ public sealed class PlanningFeatureTools
         if (codeSurfaces is not null)
         {
             payload["codeSurfaces"] = new JsonArray(codeSurfaces.Select(s => JsonValue.Create(s)).ToArray());
+        }
+
+        if (epicId is not null)
+        {
+            var trimmed = epicId.Trim();
+            payload["setEpic"] = true;
+            if (trimmed.Length > 0)
+            {
+                payload["epicId"] = Guid.TryParse(trimmed, out var parsed)
+                    ? JsonValue.Create(parsed)
+                    : throw new McpException(
+                        "epicId must be a GUID from planning_list_epics, or an empty string to clear the assignment.");
+            }
         }
 
         var resolved = await _projects.ResolveAsync(projectId, create: false, "for the working directory", ct);

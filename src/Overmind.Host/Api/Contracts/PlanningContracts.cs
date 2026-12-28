@@ -133,17 +133,21 @@ public sealed record CreatePlanningFeatureRequest(
 
 // SetEstimate replaces the whole triple: System.Text.Json cannot tell an absent key from an
 // explicit null, so clearing is scoped to the flag — under it a null member clears that field.
+// SetEpic scopes membership the same way: under the flag a null EpicId clears the assignment,
+// without the flag the membership is untouched.
 public sealed record UpdatePlanningFeatureRequest(
     string? Title, string? Body, PlanningFeatureStatus? Status, string? Priority = null, string? Lane = null,
     string[]? CodeSurfaces = null,
     bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
-    string? EstimateBucket = null, string? EstimatedBy = null);
+    string? EstimateBucket = null, string? EstimatedBy = null,
+    bool SetEpic = false, Guid? EpicId = null);
 
 public sealed record UpdatePlanningFeatureByAgentRequest(
     string? Title, string? Body, string? Priority, string LogNote, string? Lane = null,
     string[]? CodeSurfaces = null,
     bool SetEstimate = false, double? EstimateHours = null, string? EstimateSize = null,
-    string? EstimateBucket = null, string? EstimatedBy = null);
+    string? EstimateBucket = null, string? EstimatedBy = null,
+    bool SetEpic = false, Guid? EpicId = null);
 
 public sealed record SetPlanningFeaturePriorityRequest(string Priority);
 

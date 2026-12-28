@@ -58,9 +58,12 @@ internal static class AgentToolScopeDeclarationAudit
     internal static readonly IReadOnlyList<string> ArgumentEnforced =
     [
         "issues_list", "list_entries",
-        "planning_ack_directive", "planning_add_feature_dependency", "planning_append_directive", "planning_claim_feature",
-        "planning_create_feature", "planning_current_task", "planning_export_backlog", "planning_import_feature",
-        "planning_list_artifacts", "planning_list_feature_dependencies", "planning_list_features", "planning_list_lanes",
+        "planning_ack_directive", "planning_add_feature_dependency", "planning_append_directive",
+        "planning_archive_epic", "planning_claim_feature",
+        "planning_create_epic", "planning_create_feature", "planning_current_task", "planning_export_backlog",
+        "planning_import_feature",
+        "planning_list_artifacts", "planning_list_epics", "planning_list_feature_dependencies",
+        "planning_list_features", "planning_list_lanes",
         "planning_materialize", "planning_materialize_status", "planning_move_feature", "planning_pin_feature_code",
         "planning_read_feature", "planning_remove_feature_dependency", "planning_remove_lane", "planning_set_feature_priority",
         "planning_set_feature_status", "planning_set_lanes", "planning_task_queue", "planning_unclaim_feature",

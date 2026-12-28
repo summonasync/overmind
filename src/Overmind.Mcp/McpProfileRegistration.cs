@@ -22,6 +22,7 @@ public static class McpProfileRegistration
         builder.Services.AddSingleton<PlanningFeatureTools>();
         builder.Services.AddSingleton<PlanningArtifactTools>();
         builder.Services.AddSingleton<PlanningEstimateTools>();
+        builder.Services.AddSingleton<PlanningEpicTools>();
         builder.Services.AddSingleton<PlanningBatchTools>();
         builder.Services.AddSingleton<PlanningMaterializationTools>();
         builder.Services.AddSingleton<PlanningArtifactAliasResolver>();
@@ -49,6 +50,7 @@ public static class McpProfileRegistration
             .WithTools<PlanningFeatureTools>()
             .WithTools<PlanningArtifactTools>()
             .WithTools<PlanningEstimateTools>()
+            .WithTools<PlanningEpicTools>()
             .WithTools<PlanningBatchTools>()
             .WithTools<PlanningMaterializationTools>()
             .WithTools<FeatureCodeTools>()
