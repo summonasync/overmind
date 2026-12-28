@@ -104,5 +104,6 @@ public enum PlanningFailureCode
     TriageNoteNotPromotable,
     MissingEpic,
     EpicArchived,
-    EpicProjectMismatch
+    EpicProjectMismatch,
+    EpicOrderWithoutEpic
 }

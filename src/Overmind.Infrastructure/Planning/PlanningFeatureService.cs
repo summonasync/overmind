@@ -123,7 +123,7 @@ public sealed partial class PlanningFeatureService
         PlanningFeatureStatus? status, FeaturePriority? priority = null,
         string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
         EstimateWrite? estimate = null, PlanningLogSource estimateSource = PlanningLogSource.Ui,
-        EpicWrite? epic = null, CancellationToken ct = default)
+        EpicWrite? epic = null, OrderWrite? order = null, CancellationToken ct = default)
     {
         var projectExists = await _db.Projects.AnyAsync(p => p.Id == projectId, ct);
         if (!projectExists)
@@ -166,7 +166,7 @@ public sealed partial class PlanningFeatureService
             feature.SetCodeSurfaces(CodeSurfacesJson.Serialize(codeSurfaces), PlanningLogSource.Ui);
         }
 
-        await ApplyEpicAsync(feature, epic, estimateSource, ct);
+        await ApplyEpicAsync(feature, epic, order, estimateSource, ct);
 
         var doneFlip = false;
         if (status.HasValue && status.Value != feature.Status)
@@ -208,7 +208,8 @@ public sealed partial class PlanningFeatureService
         Guid projectId, string slug, string? title, string? body,
         FeaturePriority? priority, string logNote, PlanningLogSource source,
         string? lane = null, IReadOnlyList<string>? codeSurfaces = null,
-        EstimateWrite? estimate = null, EpicWrite? epic = null, CancellationToken ct = default)
+        EstimateWrite? estimate = null, EpicWrite? epic = null, OrderWrite? order = null,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(logNote))
         {
@@ -249,7 +250,7 @@ public sealed partial class PlanningFeatureService
             feature.SetCodeSurfaces(CodeSurfacesJson.Serialize(codeSurfaces));
         }
 
-        await ApplyEpicAsync(feature, epic, source, ct);
+        await ApplyEpicAsync(feature, epic, order, source, ct);
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
@@ -402,44 +403,77 @@ public sealed partial class PlanningFeatureService
     }
 
     private async Task ApplyEpicAsync(
-        PlanningFeature feature, EpicWrite? epic, PlanningLogSource source, CancellationToken ct)
+        PlanningFeature feature, EpicWrite? epic, OrderWrite? order,
+        PlanningLogSource source, CancellationToken ct)
     {
-        if (epic is null)
+        if (epic is null && order is null)
         {
             return;
         }
 
-        if (epic.EpicId is not { } epicId)
+        if (epic is { } epicWrite)
         {
-            if (feature.SetEpic(null))
+            if (epicWrite.EpicId is { } epicId)
             {
-                feature.AppendLog("epic cleared", source);
+                var target = await _db.PlanningEpics
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.Id == epicId, ct);
+                if (target is null)
+                {
+                    throw PlanningException.MissingEpic(epicId);
+                }
+
+                if (target.ProjectId != feature.ProjectId)
+                {
+                    throw PlanningException.EpicProjectMismatch(epicId, target.ProjectId, feature.ProjectId);
+                }
+
+                if (target.Archived)
+                {
+                    throw PlanningException.EpicArchived(epicId, target.Name);
+                }
+
+                if (feature.SetEpic(epicId))
+                {
+                    feature.AppendLog($"epic set: '{target.Name}'", source);
+                }
+            }
+            else
+            {
+                if (order?.EpicOrder is { } refused)
+                {
+                    throw PlanningException.EpicOrderWithoutEpic(refused);
+                }
+
+                if (feature.SetEpic(null))
+                {
+                    feature.AppendLog("epic cleared", source);
+                }
             }
 
+            ApplyOrder(feature, order, source);
             return;
         }
 
-        var target = await _db.PlanningEpics
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == epicId, ct);
-        if (target is null)
+        if (order!.EpicOrder is { } value && feature.EpicId is null)
         {
-            throw PlanningException.MissingEpic(epicId);
+            throw PlanningException.EpicOrderWithoutEpic(value);
         }
 
-        if (target.ProjectId != feature.ProjectId)
+        ApplyOrder(feature, order, source);
+    }
+
+    private static void ApplyOrder(PlanningFeature feature, OrderWrite? order, PlanningLogSource source)
+    {
+        if (order is null)
         {
-            throw PlanningException.EpicProjectMismatch(epicId, target.ProjectId, feature.ProjectId);
+            return;
         }
 
-        if (target.Archived)
+        if (feature.SetEpicOrder(order.EpicOrder))
         {
-            throw PlanningException.EpicArchived(epicId, target.Name);
-        }
-
-        if (feature.SetEpic(epicId))
-        {
-            feature.AppendLog($"epic set: '{target.Name}'", source);
+            feature.AppendLog(
+                order.EpicOrder is { } next ? $"epic order set: {next}" : "epic order cleared", source);
         }
     }
 

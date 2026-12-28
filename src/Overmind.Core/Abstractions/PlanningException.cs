@@ -667,4 +667,10 @@ public sealed class PlanningException : Exception
             $"Epic '{epicId}' belongs to project '{epicProjectId}', not to project '{featureProjectId}' — " +
             "one epic is one project board, and membership never crosses projects.",
             $"Assign the feature to an epic of project '{featureProjectId}'.");
+
+    public static PlanningException EpicOrderWithoutEpic(int order) =>
+        new(PlanningFailureKind.RuleViolation, PlanningFailureCode.EpicOrderWithoutEpic,
+            $"Epic order {order} cannot stand without an epic: this update leaves the feature with no " +
+            "epic membership, and a scoped order is meaningless outside one — nothing was modified.",
+            "Send the epic assignment in the same update, or drop the epicOrder field to clear it.");
 }

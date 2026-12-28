@@ -341,6 +341,8 @@ public sealed class PlanningFeature
         return true;
     }
 
+    // EpicOrder only means something inside one epic: clearing the epic or moving to another one
+    // drops the stored order back to the fallback, so an order can never outlive its membership.
     public bool SetEpic(Guid? epicId)
     {
         if (EpicId == epicId)
@@ -349,6 +351,19 @@ public sealed class PlanningFeature
         }
 
         EpicId = epicId;
+        EpicOrder = null;
+        UpdatedAt = DateTime.UtcNow;
+        return true;
+    }
+
+    public bool SetEpicOrder(int? order)
+    {
+        if (EpicOrder == order)
+        {
+            return false;
+        }
+
+        EpicOrder = order;
         UpdatedAt = DateTime.UtcNow;
         return true;
     }
