@@ -883,4 +883,54 @@ public class PlanningFeatureTests
         feature.Version.ShouldBe(version);
         feature.ClaimedByAlias.ShouldBe("Rex");
     }
+
+    [Fact]
+    public void SetEpic_AssignsIdTouchesUpdatedAtReturnsTrue()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        var before = feature.UpdatedAt;
+        var epicId = Guid.NewGuid();
+
+        var changed = feature.SetEpic(epicId);
+
+        changed.ShouldBeTrue();
+        feature.EpicId.ShouldBe(epicId);
+        feature.UpdatedAt.ShouldBeGreaterThanOrEqualTo(before);
+    }
+
+    [Fact]
+    public void SetEpic_SameId_IsNoOpWithoutTouchingUpdatedAt()
+    {
+        var epicId = Guid.NewGuid();
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        feature.SetEpic(epicId);
+        var afterAssign = feature.UpdatedAt;
+
+        var changed = feature.SetEpic(epicId);
+
+        changed.ShouldBeFalse();
+        feature.EpicId.ShouldBe(epicId);
+        feature.UpdatedAt.ShouldBe(afterAssign);
+    }
+
+    [Fact]
+    public void SetEpic_ClearAssignedId_NullsItAndReturnsTrue()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+        feature.SetEpic(Guid.NewGuid());
+
+        var changed = feature.SetEpic(null);
+
+        changed.ShouldBeTrue();
+        feature.EpicId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void SetEpic_ClearUnassignedId_IsNoOp()
+    {
+        var feature = PlanningFeature.Create(ProjectId, "slug", "title", "body");
+
+        feature.SetEpic(null).ShouldBeFalse();
+        feature.EpicId.ShouldBeNull();
+    }
 }
