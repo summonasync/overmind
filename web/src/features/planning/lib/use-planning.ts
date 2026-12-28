@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   addPlanningFeatureDependency,
   appendPlanningLog,
+  archivePlanningEpic,
   claimPlanningFeature,
   createPlanningArtifact,
+  createPlanningEpic,
   createPlanningFeature,
   declinePlanningArtifact,
   deletePlanningArtifact,
@@ -17,6 +19,7 @@ import {
   setPlanningArtifactStatus,
   unclaimPlanningFeature,
   updatePlanningArtifact,
+  updatePlanningEpic,
   updatePlanningFeature,
   updatePlanningWorkflow,
   validatePlanningArtifact,
@@ -26,6 +29,7 @@ import {
   boardOnceQueryOptions,
   boardQueryOptions,
   driftQueryOptions,
+  epicsKeys,
   featureQueryOptions,
   humanInboxQueryOptions,
   planningKeys,
@@ -33,10 +37,12 @@ import {
 } from "@/features/planning/queries";
 import type {
   CreatePlanningArtifactValues,
+  CreatePlanningEpicValues,
   PlanningArtifactStatus,
   PlanningFeatureFormValues,
   PlanningFeatureImportReport,
   UpdatePlanningArtifactValues,
+  UpdatePlanningEpicValues,
   UpdatePlanningFeatureValues,
   UpdatePlanningWorkflowValues,
 } from "@/features/planning/types";
@@ -184,6 +190,33 @@ export function usePlanningMutations(projectId: string) {
     validateArtifact,
     declineArtifact,
   };
+}
+
+export function useEpicMutations(projectId: string) {
+  const queryClient = useQueryClient();
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: planningKeys.lists() });
+    queryClient.invalidateQueries({ queryKey: epicsKeys.list(projectId) });
+  };
+
+  const createEpic = useMutation({
+    mutationFn: (values: CreatePlanningEpicValues) => createPlanningEpic(projectId, values),
+    onSuccess: invalidate,
+  });
+
+  const renameEpic = useMutation({
+    mutationFn: (input: { epicId: string; values: UpdatePlanningEpicValues }) =>
+      updatePlanningEpic(projectId, input.epicId, input.values),
+    onSuccess: invalidate,
+  });
+
+  const archiveEpic = useMutation({
+    mutationFn: (epicId: string) => archivePlanningEpic(projectId, epicId),
+    onSuccess: invalidate,
+  });
+
+  return { createEpic, renameEpic, archiveEpic };
 }
 
 export function usePlanningWorkflow(projectId: string) {

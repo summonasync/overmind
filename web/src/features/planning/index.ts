@@ -8,6 +8,7 @@ export { BoardSearchInput } from "./components/board-search-input";
 export { CeremonyStepper } from "./components/ceremony-stepper";
 export { DeleteArtifactDialog } from "./components/delete-artifact-dialog";
 export { DriftPanel } from "./components/drift-panel";
+export { EpicForm } from "./components/epic-form";
 export { FeatureBoard } from "./components/feature-board";
 export { FeatureClaimChip } from "./components/feature-claim-chip";
 export { EstimateChip } from "./components/estimate-chip";
@@ -19,10 +20,13 @@ export { FeaturePrioritySelect } from "./components/feature-priority-select";
 export { FeatureWorkspace } from "./components/feature-workspace";
 export { HumanInboxPanel } from "./components/human-inbox-panel";
 export { PlanningWorkflowSettings } from "./components/workflow-settings";
+export { RoadmapCanvas } from "./components/roadmap/roadmap-canvas";
+export { RoadmapEmptyState } from "./components/roadmap/roadmap-empty-state";
 export { TaskBoard } from "./components/task-board";
 export { TaskDependenciesPanel } from "./components/task-dependencies-panel";
 export { TaskEditor } from "./components/task-editor";
 export {
+  useEpicMutations,
   useHumanInbox,
   useMaterializeMutation,
   usePlanningBoard,
@@ -35,11 +39,15 @@ export {
   useWorkflowMutations,
 } from "./lib/use-planning";
 export { useFeatureTitle } from "./lib/use-feature-title";
+export { usePlanningView } from "./lib/use-planning-view";
+export type { PlanningView } from "./lib/planning-view";
 export { inboxHolderLabel, inboxRowHref } from "./lib/human-inbox";
 export {
   artifactVersionsQueryOptions,
   boardQueryOptions,
   driftQueryOptions,
+  epicsQueryOptions,
+  epicsKeys,
   featureQueryOptions,
   humanInboxQueryOptions,
   planningKeys,
@@ -47,6 +55,12 @@ export {
 } from "./queries";
 export { updatePlanningFeature } from "./api";
 export { movePlanningFeatureQueue } from "./api";
+export {
+  archivePlanningEpic,
+  createPlanningEpic,
+  listPlanningEpics,
+  updatePlanningEpic,
+} from "./api";
 export type { PlanningQueueMove, PlanningQueueMoveValues } from "./api";
 export { compareBoardItems } from "./lib/board-order";
 export { compareBoardItemsByEstimate } from "./lib/board-order";
@@ -118,6 +132,7 @@ export {
 } from "./types";
 export type {
   CreatePlanningArtifactValues,
+  CreatePlanningEpicValues,
   EstimateBand,
   EstimateBandBasis,
   EstimateDisplayMode,
@@ -131,6 +146,9 @@ export type {
   PlanningDocumentKind,
   PlanningDriftItem,
   PlanningDriftKind,
+  PlanningEpicCounts,
+  PlanningEpicListItem,
+  PlanningEpicsListResponse,
   PlanningFeatureBoardItem,
   PlanningFeatureDependencyEntry,
   PlanningFeatureDependenciesResponse,
@@ -151,6 +169,7 @@ export type {
   PlanningTab,
   PlanningWorkflowResponse,
   UpdatePlanningArtifactValues,
+  UpdatePlanningEpicValues,
   UpdatePlanningFeatureValues,
   UpdatePlanningWorkflowValues,
 } from "./types";

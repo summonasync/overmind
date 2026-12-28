@@ -147,6 +147,34 @@ export interface PlanningFeatureBoardItem {
   estimatedAt?: string | null;
   estimatedBy?: string | null;
   estimateBand?: EstimateBand | null;
+  epicId?: string | null;
+  epicName?: string | null;
+}
+
+export interface PlanningEpicCounts {
+  draft: number;
+  ready: number;
+  inProgress: number;
+  review: number;
+  done: number;
+  awaitingHuman: number;
+}
+
+export interface PlanningEpicListItem {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+  warnings?: unknown[];
+  counts?: PlanningEpicCounts | null;
+}
+
+export interface PlanningEpicsListResponse {
+  epics: PlanningEpicListItem[];
+  warnings?: unknown[];
 }
 
 export interface ReorderPlanningQueueValues {
@@ -312,6 +340,8 @@ export interface UpdatePlanningFeatureValues {
   estimateHours?: number | null;
   estimateSize?: EstimateSize | null;
   estimateBucket?: string | null;
+  setEpic?: boolean;
+  epicId?: string | null;
 }
 
 export interface CreatePlanningArtifactValues {
@@ -321,6 +351,16 @@ export interface CreatePlanningArtifactValues {
   review?: PlanningReviewLevel;
   logNote?: string;
   brief?: string;
+}
+
+export interface CreatePlanningEpicValues {
+  name: string;
+  description?: string;
+}
+
+export interface UpdatePlanningEpicValues {
+  name: string;
+  description?: string;
 }
 
 export interface UpdatePlanningArtifactValues {

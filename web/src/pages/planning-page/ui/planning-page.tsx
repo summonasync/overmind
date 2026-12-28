@@ -14,16 +14,20 @@ import {
   BoardFilterBar,
   boardItemMatchesSearch,
   DriftPanel,
+  EpicForm,
   FeatureBoard,
   FeatureForm,
   FeatureWorkspace,
   HumanInboxPanel,
+  RoadmapCanvas,
   filterBoardItems,
   useBoardFilters,
   useBoardSearch,
+  useEpicMutations,
   usePlanningBoard,
   usePlanningFeature,
   usePlanningMutations,
+  usePlanningView,
   usePlanningWorkflow,
   estimateFormUpdate,
 } from "@/features/planning";
@@ -57,10 +61,15 @@ function PlanningPageContent() {
   const { data: workflow } = usePlanningWorkflow(projectId);
   const { createFeature, updateFeature, deleteFeature, claimFeature, unclaimFeature } =
     usePlanningMutations(projectId);
+  const { createEpic } = useEpicMutations(projectId);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [epicFormOpen, setEpicFormOpen] = useState(false);
   const [editing, setEditing] = useState<PlanningFeatureBoardItem | null>(null);
   const [deleting, setDeleting] = useState<PlanningFeatureBoardItem | null>(null);
+  const { view, setView } = usePlanningView();
+
+  const openCreateEpic = () => setEpicFormOpen(true);
   const { data: editingFeature, error: editingError } = usePlanningFeature(
     projectId,
     editing?.slug ?? "",
@@ -71,6 +80,7 @@ function PlanningPageContent() {
   );
 
   const activeError =
+    (createEpic.error as Error | null) ??
     (createFeature.error as Error | null) ??
     (updateFeature.error as Error | null) ??
     (deleteFeature.error as Error | null) ??
@@ -165,13 +175,42 @@ function PlanningPageContent() {
       <PageBackLink href="/" label="All projects" />
       <TabHeader
         description={DASHBOARD_TAB_DESCRIPTION}
-        actions={<Button onClick={openCreate}>New feature</Button>}
+        actions={
+          <>
+            <div className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5">
+              <Button
+                variant={view === "board" ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={view === "board"}
+                onClick={() => setView("board")}
+              >
+                Board
+              </Button>
+              <Button
+                variant={view === "roadmap" ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={view === "roadmap"}
+                onClick={() => setView("roadmap")}
+              >
+                Roadmap
+              </Button>
+            </div>
+            <Button onClick={openCreate}>New feature</Button>
+          </>
+        }
       />
 
       <ErrorText error={activeError} />
       <HumanInboxPanel projectId={projectId} numbering={numbering} />
 
-      {loading ? (
+      {view === "roadmap" ? (
+        <RoadmapCanvas
+          projectId={projectId}
+          numbering={numbering}
+          estimateDisplay={estimateDisplay}
+          onCreateEpic={openCreateEpic}
+        />
+      ) : loading ? (
         <LoadingState label="Loading features…" />
       ) : (
         <>
@@ -231,6 +270,17 @@ function PlanningPageContent() {
             onCancel={() => setFormOpen(false)}
           />
         )}
+      </Modal>
+
+      <Modal title="New epic" open={epicFormOpen} onClose={() => setEpicFormOpen(false)}>
+        <EpicForm
+          pending={createEpic.isPending}
+          error={createEpic.error as Error | null}
+          onSubmit={(values) =>
+            createEpic.mutate(values, { onSuccess: () => setEpicFormOpen(false) })
+          }
+          onCancel={() => setEpicFormOpen(false)}
+        />
       </Modal>
 
       <Modal title="Delete feature" open={deleting !== null} onClose={() => setDeleting(null)}>

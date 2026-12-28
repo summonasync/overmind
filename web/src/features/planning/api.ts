@@ -1,11 +1,15 @@
-import { apiDelete, apiGet, apiPost, apiPut } from "@/shared/api/client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/shared/api/client";
+import { epicAssignmentBody } from "@/features/planning/lib/roadmap-optimistic";
 import type {
   CreatePlanningArtifactValues,
+  CreatePlanningEpicValues,
   EstimateWriteValues,
   PlanningArtifactResponse,
   PlanningArtifactStatus,
   PlanningArtifactVersionResponse,
   PlanningDriftItem,
+  PlanningEpicListItem,
+  PlanningEpicsListResponse,
   PlanningFeatureBoardItem,
   PlanningFeatureClaimResponse,
   PlanningFeatureDependenciesResponse,
@@ -18,6 +22,7 @@ import type {
   PlanningWorkflowResponse,
   ReorderPlanningQueueValues,
   UpdatePlanningArtifactValues,
+  UpdatePlanningEpicValues,
   UpdatePlanningFeatureValues,
   UpdatePlanningWorkflowValues,
 } from "@/features/planning/types";
@@ -57,6 +62,7 @@ export function updatePlanningFeature(
     priority: values.priority ?? null,
     lane: values.lane ?? null,
     ...estimateWrite(values),
+    ...epicWrite(values),
   });
 }
 
@@ -74,6 +80,13 @@ function estimateWrite(values: EstimateWriteValues): Record<string, unknown> {
     estimateSize: values.estimateSize ?? null,
     estimateBucket: values.estimateBucket ?? null,
   };
+}
+
+function epicWrite(values: UpdatePlanningFeatureValues): Record<string, unknown> {
+  if (values.setEpic !== true) {
+    return {};
+  }
+  return epicAssignmentBody(values.epicId ?? null);
 }
 
 export function deletePlanningFeature(projectId: string, slug: string): Promise<void> {
@@ -149,6 +162,42 @@ export function removePlanningFeatureDependency(
   return apiDelete<PlanningFeatureDependenciesResponse>(
     `/projects/${projectId}/planning/features/${slug}/dependencies/${blockedBySlug}`,
   );
+}
+
+export function listPlanningEpics(
+  projectId: string,
+  archived?: boolean,
+): Promise<PlanningEpicsListResponse> {
+  const query = archived === undefined ? "" : `?archived=${archived}`;
+  return apiGet<PlanningEpicsListResponse>(`/projects/${projectId}/planning/epics${query}`);
+}
+
+export function createPlanningEpic(
+  projectId: string,
+  values: CreatePlanningEpicValues,
+): Promise<PlanningEpicListItem> {
+  return apiPost<PlanningEpicListItem>(`/projects/${projectId}/planning/epics`, {
+    name: values.name,
+    description: values.description ?? null,
+  });
+}
+
+export function updatePlanningEpic(
+  projectId: string,
+  epicId: string,
+  values: UpdatePlanningEpicValues,
+): Promise<PlanningEpicListItem> {
+  return apiPatch<PlanningEpicListItem>(`/projects/${projectId}/planning/epics/${epicId}`, {
+    name: values.name,
+    description: values.description ?? null,
+  });
+}
+
+export function archivePlanningEpic(
+  projectId: string,
+  epicId: string,
+): Promise<PlanningEpicListItem> {
+  return apiPost<PlanningEpicListItem>(`/projects/${projectId}/planning/epics/${epicId}/archive`, {});
 }
 
 export function getPlanningArtifact(artifactId: string): Promise<PlanningArtifactResponse> {
