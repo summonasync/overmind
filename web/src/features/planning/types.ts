@@ -340,6 +340,8 @@ export interface UpdatePlanningFeatureValues {
   estimateHours?: number | null;
   estimateSize?: EstimateSize | null;
   estimateBucket?: string | null;
+  setEpic?: boolean;
+  epicId?: string | null;
 }
 
 export interface CreatePlanningArtifactValues {

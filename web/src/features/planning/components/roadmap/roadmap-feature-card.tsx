@@ -1,3 +1,7 @@
+"use client";
+
+import type { CSSProperties } from "react";
+import { useDraggable } from "@dnd-kit/core";
 import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/badge";
 import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
@@ -7,6 +11,7 @@ import { FeatureClaimChip } from "@/features/planning/components/feature-claim-c
 import { FeatureNumberBadge } from "@/features/planning/components/feature-number-badge";
 import { hasEstimate } from "@/features/planning/lib/estimate-format";
 import { featureStatusTone } from "@/features/planning/lib/status-tone";
+import { roadmapDragTransform, roadmapFeatureDragData, roadmapFeatureDragId } from "@/features/planning/lib/roadmap-dnd-data";
 import type {
   PlanningFeatureBoardItem,
   PlanningFeatureStatus,
@@ -17,6 +22,9 @@ interface RoadmapFeatureCardProps {
   projectId: string;
   numbering: ProjectNumbering;
   estimateDisplay: EstimateDisplayMode;
+  fromEpicId: string | null;
+  fromEpicName: string | null;
+  dragDisabled?: boolean;
 }
 
 const STATUS_ACCENT: Record<PlanningFeatureStatus, string> = {
@@ -32,12 +40,33 @@ export function RoadmapFeatureCard({
   projectId,
   numbering,
   estimateDisplay,
+  fromEpicId,
+  fromEpicName,
+  dragDisabled = false,
 }: RoadmapFeatureCardProps) {
+  const { attributes, isDragging, listeners, setNodeRef, setActivatorNodeRef, transform } =
+    useDraggable({
+      id: roadmapFeatureDragId(item.slug),
+      data: roadmapFeatureDragData(item.slug, fromEpicId, fromEpicName),
+      disabled: dragDisabled,
+    });
+  const style: CSSProperties | undefined =
+    transform === null ? undefined : { transform: roadmapDragTransform(transform) };
+
   return (
     <li
+      ref={(element) => {
+        setNodeRef(element);
+        setActivatorNodeRef(element);
+      }}
+      {...listeners}
+      {...attributes}
+      style={style}
       className={cn(
         "flex flex-col gap-1.5 rounded-md border border-border border-l-2 bg-surface p-2.5",
         STATUS_ACCENT[item.status],
+        dragDisabled ? undefined : "cursor-grab active:cursor-grabbing",
+        isDragging && "opacity-40",
       )}
     >
       <a

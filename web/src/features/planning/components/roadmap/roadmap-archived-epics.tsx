@@ -1,3 +1,4 @@
+import { cn } from "@/shared/lib/cn";
 import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import type { ProjectNumbering } from "@/shared/lib/feature-number";
 import type { RoadmapGroup } from "@/features/planning/lib/roadmap-groups";
@@ -9,6 +10,7 @@ interface RoadmapArchivedEpicsProps {
   projectId: string;
   numbering: ProjectNumbering;
   estimateDisplay: EstimateDisplayMode;
+  dragActive?: boolean;
 }
 
 export function RoadmapArchivedEpics({
@@ -16,9 +18,15 @@ export function RoadmapArchivedEpics({
   projectId,
   numbering,
   estimateDisplay,
+  dragActive = false,
 }: RoadmapArchivedEpicsProps) {
   return (
-    <details className="rounded-lg border border-border bg-surface">
+    <details
+      className={cn(
+        "rounded-lg border border-border bg-surface",
+        dragActive && "pointer-events-none opacity-50",
+      )}
+    >
       <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-muted hover:text-foreground">
         Archived epics ({groups.length})
       </summary>
@@ -31,6 +39,9 @@ export function RoadmapArchivedEpics({
               projectId={projectId}
               numbering={numbering}
               estimateDisplay={estimateDisplay}
+              fromEpicId={group.epicId}
+              fromEpicName={group.name}
+              dragDisabled
             />
           </div>
         ))}

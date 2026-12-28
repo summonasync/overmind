@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/shared/api/client";
+import { epicAssignmentBody } from "@/features/planning/lib/roadmap-optimistic";
 import type {
   CreatePlanningArtifactValues,
   CreatePlanningEpicValues,
@@ -61,6 +62,7 @@ export function updatePlanningFeature(
     priority: values.priority ?? null,
     lane: values.lane ?? null,
     ...estimateWrite(values),
+    ...epicWrite(values),
   });
 }
 
@@ -78,6 +80,13 @@ function estimateWrite(values: EstimateWriteValues): Record<string, unknown> {
     estimateSize: values.estimateSize ?? null,
     estimateBucket: values.estimateBucket ?? null,
   };
+}
+
+function epicWrite(values: UpdatePlanningFeatureValues): Record<string, unknown> {
+  if (values.setEpic !== true) {
+    return {};
+  }
+  return epicAssignmentBody(values.epicId ?? null);
 }
 
 export function deletePlanningFeature(projectId: string, slug: string): Promise<void> {
