@@ -2,15 +2,22 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ErrorText } from "@/shared/ui/error-text";
-import { epicsQueryOptions } from "@/features/planning/queries";
+import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
+import type { ProjectNumbering } from "@/shared/lib/feature-number";
+import { boardQueryOptions, epicsQueryOptions } from "@/features/planning/queries";
+import { buildRoadmapLayout } from "@/features/planning/lib/roadmap-groups";
+import { RoadmapArchivedEpics } from "./roadmap-archived-epics";
 import { RoadmapEmptyState } from "./roadmap-empty-state";
+import { RoadmapEpicColumn } from "./roadmap-epic-column";
 
 interface RoadmapCanvasProps {
   projectId: string;
+  numbering: ProjectNumbering;
+  estimateDisplay: EstimateDisplayMode;
   onCreateEpic: () => void;
 }
 
-interface RoadmapColumnProps {
+interface RoadmapSkeletonColumnProps {
   name: string | null;
 }
 
@@ -21,7 +28,7 @@ function RoadmapSkeletonCard() {
   return <div className="h-16 animate-pulse rounded-md bg-surface-raised" />;
 }
 
-function RoadmapColumn({ name }: RoadmapColumnProps) {
+function RoadmapSkeletonColumn({ name }: RoadmapSkeletonColumnProps) {
   return (
     <section className="flex w-72 shrink-0 flex-col gap-3 rounded-lg border border-border bg-surface p-3">
       {name !== null ? (
@@ -38,32 +45,74 @@ function RoadmapColumn({ name }: RoadmapColumnProps) {
   );
 }
 
-export function RoadmapCanvas({ projectId, onCreateEpic }: RoadmapCanvasProps) {
-  const { data, isPending, error } = useQuery(epicsQueryOptions(projectId, { archived: false }));
+export function RoadmapCanvas({
+  projectId,
+  numbering,
+  estimateDisplay,
+  onCreateEpic,
+}: RoadmapCanvasProps) {
+  const epics = useQuery(epicsQueryOptions(projectId));
+  const board = useQuery(boardQueryOptions(projectId));
 
-  if (error) {
-    return <ErrorText error={error} />;
+  if (epics.error) {
+    return <ErrorText error={epics.error} />;
   }
 
-  if (isPending || data === undefined) {
+  if (board.error) {
+    return <ErrorText error={board.error} />;
+  }
+
+  if (
+    epics.isPending ||
+    board.isPending ||
+    epics.data === undefined ||
+    board.data === undefined
+  ) {
     return (
       <div className="flex gap-4 overflow-x-auto pb-2">
         {Array.from({ length: SKELETON_COLUMN_COUNT }, (_, index) => (
-          <RoadmapColumn key={index} name={null} />
+          <RoadmapSkeletonColumn key={index} name={null} />
         ))}
       </div>
     );
   }
 
-  if (data.epics.length === 0) {
+  const layout = buildRoadmapLayout(epics.data.epics, board.data);
+
+  if (layout.columns.length === 0 && layout.unassigned === null && layout.archived.length === 0) {
     return <RoadmapEmptyState onCreateEpic={onCreateEpic} />;
   }
 
   return (
-    <div className="flex gap-4 overflow-x-auto pb-2">
-      {data.epics.map((epic) => (
-        <RoadmapColumn key={epic.id} name={epic.name} />
-      ))}
+    <div className="space-y-4">
+      <div className="flex gap-4 overflow-x-auto pb-2">
+        {layout.columns.map((group) => (
+          <RoadmapEpicColumn
+            key={group.epicId ?? group.name}
+            group={group}
+            projectId={projectId}
+            numbering={numbering}
+            estimateDisplay={estimateDisplay}
+          />
+        ))}
+        {layout.unassigned !== null ? (
+          <RoadmapEpicColumn
+            key={layout.unassigned.name}
+            group={layout.unassigned}
+            projectId={projectId}
+            numbering={numbering}
+            estimateDisplay={estimateDisplay}
+          />
+        ) : null}
+      </div>
+      {layout.archived.length > 0 ? (
+        <RoadmapArchivedEpics
+          groups={layout.archived}
+          projectId={projectId}
+          numbering={numbering}
+          estimateDisplay={estimateDisplay}
+        />
+      ) : null}
     </div>
   );
 }

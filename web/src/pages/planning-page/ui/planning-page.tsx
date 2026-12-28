@@ -199,7 +199,12 @@ function PlanningPageContent() {
       <HumanInboxPanel projectId={projectId} numbering={numbering} />
 
       {view === "roadmap" ? (
-        <RoadmapCanvas projectId={projectId} onCreateEpic={openCreateEpic} />
+        <RoadmapCanvas
+          projectId={projectId}
+          numbering={numbering}
+          estimateDisplay={estimateDisplay}
+          onCreateEpic={openCreateEpic}
+        />
       ) : loading ? (
         <LoadingState label="Loading features…" />
       ) : (
