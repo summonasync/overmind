@@ -370,13 +370,14 @@ public static class PlanningFeaturesApi
             request.SetEstimate, request.EstimateHours, request.EstimateSize,
             request.EstimateBucket, request.EstimatedBy, http, db, ct);
         var epic = request.SetEpic ? new EpicWrite(request.EpicId) : null;
+        var order = request.SetOrder ? new OrderWrite(request.EpicOrder) : null;
 
         try
         {
             await service.UpdateAsync(
                 projectId, slug, request.Title, request.Body, request.Status, priority,
                 request.Lane, request.CodeSurfaces,
-                estimate, LogSourceFor(http), epic, ct: ct);
+                estimate, LogSourceFor(http), epic, order, ct: ct);
         }
         catch (PlanningException ex)
         {

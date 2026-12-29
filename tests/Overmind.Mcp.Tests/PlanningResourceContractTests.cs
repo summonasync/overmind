@@ -52,7 +52,7 @@ public class PlanningResourceContractTests : McpSessionTestBase
 
         var platform = text.IndexOf("## Epic: Platform\n", StringComparison.Ordinal);
         var first = text.IndexOf("- epic-b [ready] — Epic b · tasks 1/2 · spec validated · plan draft", StringComparison.Ordinal);
-        var second = text.IndexOf("- epic-a [draft] — Epic a · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
+        var second = text.IndexOf("- epic-a [draft] — Epic a · order 3 · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
         var unassigned = text.IndexOf("## No epic\n", StringComparison.Ordinal);
         var loose = text.IndexOf("- loose [draft] — Loose · tasks 0/0 · spec none · plan none", StringComparison.Ordinal);
 
@@ -78,18 +78,18 @@ public class PlanningResourceContractTests : McpSessionTestBase
             EpicRow("epic-b", "Epic b", PlanningFeatureStatus.Ready, 1, PlanningArtifactStatus.Validated,
                 PlanningArtifactStatus.Draft, 1, 2, EpicBoardEpicId, "Platform"),
             EpicRow("loose", "Loose", PlanningFeatureStatus.Draft, 2, null, null, 0, 0),
-            EpicRow("epic-a", "Epic a", PlanningFeatureStatus.Draft, 3, null, null, 0, 0, EpicBoardEpicId, "Platform")
+            EpicRow("epic-a", "Epic a", PlanningFeatureStatus.Draft, 3, null, null, 0, 0, EpicBoardEpicId, "Platform", 3)
         },
         EpicBoardWireOptions);
 
     private static PlanningFeatureBoardItem EpicRow(
         string slug, string title, PlanningFeatureStatus status, int queuePosition,
         PlanningArtifactStatus? specStatus, PlanningArtifactStatus? planStatus, int taskDone, int taskTotal,
-        Guid? epicId = null, string? epicName = null) =>
+        Guid? epicId = null, string? epicName = null, int? epicOrder = null) =>
         new(slug, title, status, FeaturePriority.P2, 1, specStatus, planStatus, taskTotal, taskDone,
             new PlanningTaskCounts(0, 0, 0, taskDone, 0), EpicBoardStamp, EpicBoardStamp, false, queuePosition,
             null, null, null, null, false, "drafting", null, 0,
-            EpicId: epicId, EpicName: epicName);
+            EpicId: epicId, EpicName: epicName, EpicOrder: epicOrder);
 
     [Fact]
     public async Task PlanningFeatureResource_RendersSectionsInOrder()

@@ -88,7 +88,8 @@ The full feature board of one project. Read-only and idempotent.
 `taskTotal`), `createdAt`, `updatedAt`, and on claimed entries the claim block
 (`claimedByAlias`, `claimedByVendor`, `claimedAt`, `claimState` alive | stale | ended, `released`
 only for the orphan whose holder session row is gone). Rows carry the epic membership when the
-feature is assigned: `epicId` plus the epic's `epicName`; unassigned features carry neither.
+feature is assigned: `epicId` plus the epic's `epicName`, and `epicOrder` once a position inside
+that epic is set — no order, no key. Unassigned features carry neither epic key.
 `stale`, `ended` and `released` claims
 are take-over-able through `planning_claim_feature`; only a live holder blocks.
 
@@ -236,6 +237,14 @@ assignment; omitting the argument keeps it untouched. The host validates the id 
 unknown → 404 `MissingEpic`, epic of another project → 409 `EpicProjectMismatch`, archived epic
 → 409 `EpicArchived`. The move lands as a dated feature-log line. `planning_list_epics` is the
 id source; board, queue and single-feature reads project `epicId` plus the `epicName`.
+
+**Epic order.** `epicOrder` positions the feature inside its epic — a sparse integer the
+roadmap renders ascending before the queue-fallback of unordered members. A number sets it, an
+empty string clears it back to the fallback, omitting the argument keeps it. The write validates
+against the resulting membership in the same call: an order standing on an epic-less feature →
+409 `EpicOrderWithoutEpic` — assign the epic in the same update, or drop the order. Assigning a
+new epic with the argument omitted resets the position to the fallback; clearing the epic does
+too. Board, queue and single-feature reads project `epicOrder` next to the membership keys.
 
 ## planning_patch_feature
 

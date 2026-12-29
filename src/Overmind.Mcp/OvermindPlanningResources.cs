@@ -81,6 +81,11 @@ public sealed class OvermindPlanningResources
     private static void AppendBoardRow(StringBuilder builder, JsonElement item)
     {
         builder.Append($"- {StringOf(item, "slug")} [{StringOf(item, "status")}] — {StringOf(item, "title")}");
+        if (IntPropertyOf(item, "epicOrder") is { } order)
+        {
+            builder.Append($" · order {order}");
+        }
+
         builder.Append($" · tasks {IntOf(item, "taskDone")}/{IntOf(item, "taskTotal")}");
         builder.Append($" · spec {StatusOf(item, "specStatus")}");
         builder.Append($" · plan {StatusOf(item, "planStatus")}\n");
@@ -223,12 +228,15 @@ public sealed class OvermindPlanningResources
             : string.Empty;
 
     private static int IntOf(JsonElement element, string property) =>
+        IntPropertyOf(element, property) ?? 0;
+
+    private static int? IntPropertyOf(JsonElement element, string property) =>
         element.ValueKind == JsonValueKind.Object &&
         element.TryGetProperty(property, out var value) &&
         value.ValueKind == JsonValueKind.Number &&
         value.TryGetInt32(out var parsed)
             ? parsed
-            : 0;
+            : null;
 
     private static async Task<JsonElement> Guarded(Func<Task<JsonElement>> action)
     {

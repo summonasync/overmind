@@ -2382,7 +2382,7 @@ public class PlanningToolContractTests : McpSessionTestBase
 
         var description = tools["planning_update_feature"]!["description"]!.GetValue<string>();
         description.ShouldBe(
-            "Edits a feature's title, body, priority, lane, codeSurfaces or epic membership; logNote is mandatory. " +
+            "Edits a feature's title, body, priority, lane, codeSurfaces or epic membership and order; logNote is mandatory. " +
             "Status: planning_set_feature_status; one section: planning_patch_feature.");
 
         var section = ContractsDoc.Section("planning_update_feature");
@@ -2397,6 +2397,9 @@ public class PlanningToolContractTests : McpSessionTestBase
         section.ShouldContain("the queue, board and wave-snapshot rows project potentialOverlaps between in-flight features " +
                               "so coordinators see cross-lane collisions");
         section.ShouldContain("Empty array clears, omit keeps");
+        section.ShouldContain("epicOrder positions the feature inside its epic");
+        section.ShouldContain("409 EpicOrderWithoutEpic");
+        section.ShouldContain("Assigning a new epic with the argument omitted resets the position");
     }
 
     [Fact]
