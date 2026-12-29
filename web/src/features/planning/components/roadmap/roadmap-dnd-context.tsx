@@ -13,6 +13,7 @@ import {
   type Announcements,
   type CollisionDetection,
 } from "@dnd-kit/core";
+import { ROADMAP_DND_CARD } from "@/features/planning/lib/roadmap-dnd-data";
 import { parseRoadmapFeatureDrag, parseRoadmapDropTarget, describeRoadmapDropTarget } from "@/features/planning/lib/roadmap-dnd-data";
 import type { RoadmapDropTargetData, RoadmapFeatureDragData } from "@/features/planning/lib/roadmap-dnd-data";
 import { RoadmapDragGhost } from "./roadmap-drag-ghost";
@@ -22,6 +23,7 @@ interface RoadmapDndProviderProps {
   children: ReactNode;
   onDrop?: (drag: RoadmapFeatureDragData, target: RoadmapDropTargetData | null) => void;
   onDragChange?: (drag: RoadmapFeatureDragData | null) => void;
+  onOverChange?: (drag: RoadmapFeatureDragData | null, target: RoadmapDropTargetData | null) => void;
   resolveGhostCard?: (slug: string) => RoadmapDragGhostCard | null;
 }
 
@@ -66,15 +68,22 @@ const announcements: Announcements = {
   },
 };
 
-const columnUnderPointerFirst: CollisionDetection = (args) => {
+/**
+ * A card droppable sits inside its column droppable, so both contain the pointer at once — the
+ * card wins whenever one is under it, and the column keeps the empty-space and keyboard tails.
+ */
+const cardOverColumnFirst: CollisionDetection = (args) => {
   const within = pointerWithin(args);
-  return within.length > 0 ? within : closestCenter(args);
+  const collisions = within.length > 0 ? within : closestCenter(args);
+  const cards = collisions.filter((entry) => parseRoadmapDropTarget(entry.data)?.kind === ROADMAP_DND_CARD);
+  return cards.length > 0 ? cards : collisions;
 };
 
 export function RoadmapDndProvider({
   children,
   onDrop,
   onDragChange,
+  onOverChange,
   resolveGhostCard,
 }: RoadmapDndProviderProps) {
   const sensors = useSensors(
@@ -87,7 +96,7 @@ export function RoadmapDndProvider({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={columnUnderPointerFirst}
+      collisionDetection={cardOverColumnFirst}
       accessibility={{ announcements, screenReaderInstructions: { draggable: ROADMAP_DND_INSTRUCTIONS } }}
       onDragStart={(event) => {
         const drag = parseRoadmapFeatureDrag(event.active.data.current);
@@ -95,13 +104,23 @@ export function RoadmapDndProvider({
           setDragActive(true);
           setGhost(resolveGhostCard?.(drag.slug) ?? null);
           onDragChange?.(drag);
+          onOverChange?.(drag, null);
         }
+      }}
+      onDragOver={(event) => {
+        const drag = parseRoadmapFeatureDrag(event.active.data.current);
+        if (drag === null) {
+          return;
+        }
+        const over = event.over;
+        onOverChange?.(drag, over === null ? null : parseRoadmapDropTarget(over.data.current));
       }}
       onDragEnd={(event) => {
         const drag = parseRoadmapFeatureDrag(event.active.data.current);
         setDragActive(false);
         setGhost(null);
         onDragChange?.(null);
+        onOverChange?.(null, null);
         if (drag === null) {
           return;
         }
@@ -113,6 +132,7 @@ export function RoadmapDndProvider({
         setDragActive(false);
         setGhost(null);
         onDragChange?.(null);
+        onOverChange?.(null, null);
       }}
     >
       <div className={dragActive ? "cursor-grabbing" : undefined}>{children}</div>

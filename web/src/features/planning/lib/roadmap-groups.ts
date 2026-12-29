@@ -1,4 +1,3 @@
-import { compareBoardItems } from "./board-order.ts";
 import { PLANNING_FEATURE_STATUSES } from "../types.ts";
 import type {
   PlanningEpicCounts,
@@ -90,6 +89,30 @@ export function groupCounts(group: RoadmapGroup): PlanningEpicCounts {
 }
 
 /**
+ * Roadmap membership order: rows with an explicit epicOrder rise in ASC order, unordered rows
+ * trail behind by queuePosition — a deterministic fallback that keeps a column renderable while
+ * its members have never been dragged.
+ */
+export function compareRoadmapMembers(a: PlanningFeatureBoardItem, b: PlanningFeatureBoardItem): number {
+  const left = memberEpicOrder(a);
+  const right = memberEpicOrder(b);
+  if (left !== null && right !== null) {
+    return left - right || a.queuePosition - b.queuePosition || a.slug.localeCompare(b.slug);
+  }
+  if (left !== null) {
+    return -1;
+  }
+  if (right !== null) {
+    return 1;
+  }
+  return a.queuePosition - b.queuePosition || a.slug.localeCompare(b.slug);
+}
+
+function memberEpicOrder(item: PlanningFeatureBoardItem): number | null {
+  return typeof item.epicOrder === "number" ? item.epicOrder : null;
+}
+
+/**
  * Rows pointing at an epic the list no longer carries fold into the unassigned bucket, so no
  * feature ever vanishes from the roadmap over a stale wire.
  */
@@ -111,9 +134,23 @@ export function groupBoardByEpic(
     }
   }
   for (const bucket of buckets.values()) {
-    bucket.sort(compareBoardItems);
+    bucket.sort(compareRoadmapMembers);
   }
   return buckets;
+}
+
+/**
+ * The drop planner needs the exact member list of whichever column the pointer is over, archived
+ * groups included — a rescue drag out of an archived epic still lands on a live column, and a
+ * drag into the archived tail is refused server-side but planned with the same math.
+ */
+export function findRoadmapGroup(layout: RoadmapLayout, epicId: string | null): RoadmapGroup | null {
+  for (const group of [...layout.columns, ...layout.archived]) {
+    if (group.epicId === epicId) {
+      return group;
+    }
+  }
+  return epicId === null ? layout.unassigned : null;
 }
 
 export function buildRoadmapLayout(

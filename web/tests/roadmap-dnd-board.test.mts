@@ -53,8 +53,36 @@ test("the board fetch is cancelled before the optimistic preview lands", () => {
   const hook = dropHook();
   const cancel = hook.indexOf("await queryClient.cancelQueries({ queryKey: boardKey })");
   const snapshot = hook.indexOf("queryClient.getQueryData<PlanningFeatureBoardItem[]>(boardKey)");
-  const preview = hook.indexOf("queryClient.setQueryData(boardKey, previewEpicAssignment(");
+  const preview = hook.indexOf("queryClient.setQueryData(boardKey, previewEpicMove(");
   assert.ok(cancel !== -1, "onMutate must settle the cancelled poll before reading the cache");
   assert.ok(cancel < snapshot && snapshot < preview, "cancel, then snapshot, then preview");
   assert.ok(hook.includes("onMutate: async"), "the cancel is awaited, not fire-and-forget");
 });
+
+test("the move write carries epic and order together and the undo restores both", () => {
+  const hook = dropHook();
+  assert.ok(
+    hook.includes("epicMoveBody(epicId, epicOrder)"),
+    "the mutation body must ride one PUT with the position inside the epic",
+  );
+  const move = hook.indexOf("fromEpicOrder: variables.fromEpicOrder");
+  const undo = hook.indexOf("epicOrder: lastMove.fromEpicOrder");
+  assert.ok(move !== -1, "the move toast remembers the order it came from");
+  assert.ok(undo !== -1, "undo replays the origin order, not just the origin epic");
+});
+
+test("the order math never leaves the pure layer", () => {
+  const source = canvasSource();
+  assert.ok(
+    source.includes("planRoadmapDrop(drag, target, members)"),
+    "the live drop resolves against the target column's members",
+  );
+  assert.ok(source.includes("handleOverChange"), "the indicator follows the pointer plan");
+  assert.ok(
+    !source.includes("Math.floor"),
+    "midpoint arithmetic stays in roadmap-order, not in the component tree",
+  );
+});
+
+const canvasSource = () =>
+  readFileSync(new URL("../src/features/planning/components/roadmap/roadmap-canvas.tsx", import.meta.url), "utf8");

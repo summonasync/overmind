@@ -58,7 +58,8 @@ public static class PlanningMapper
             estimate.Hours, estimate.Size, estimate.Bucket,
             estimate.At, estimate.By, estimate.Band,
             feature.EpicId,
-            EpicNameOf(feature, epicNames));
+            EpicNameOf(feature, epicNames),
+            feature.EpicOrder);
     }
 
     public static PlanningQueueItem ToQueueItem(
@@ -120,7 +121,8 @@ public static class PlanningMapper
             estimate.Hours, estimate.Size, estimate.Bucket,
             estimate.At, estimate.By, estimate.Band,
             feature.EpicId,
-            EpicNameOf(feature, epicNames));
+            EpicNameOf(feature, epicNames),
+            feature.EpicOrder);
     }
 
     // SQLite hands back Unspecified kind — the projection pins UTC so no client guesses a zone.
@@ -376,7 +378,8 @@ public static class PlanningMapper
             EstimatedBy: estimate.By,
             EstimateBand: estimate.Band,
             EpicId: feature.EpicId,
-            EpicName: EpicNameOf(feature, epicNames));
+            EpicName: EpicNameOf(feature, epicNames),
+            EpicOrder: feature.EpicOrder);
     }
 
     public static PlanningFeatureRosterResponse ToFeatureRosterResponse(
@@ -427,7 +430,8 @@ public static class PlanningMapper
             EstimatedBy: estimate.By,
             EstimateBand: estimate.Band,
             EpicId: feature.EpicId,
-            EpicName: EpicNameOf(feature, epicNames));
+            EpicName: EpicNameOf(feature, epicNames),
+            EpicOrder: feature.EpicOrder);
     }
 
     public static PlanningFeatureDependenciesResponse ToDependenciesResponse(FeatureDependencies dependencies)

@@ -841,6 +841,9 @@ namespace Overmind.Infrastructure.Migrations
                     b.Property<Guid?>("EpicId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("EpicOrder")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("EstimateBucket")
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");

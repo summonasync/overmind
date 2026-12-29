@@ -3,9 +3,11 @@ import { test } from "node:test";
 import {
   ROADMAP_UNASSIGNED_NAME,
   buildRoadmapLayout,
+  compareRoadmapMembers,
   deriveEpicCounts,
   epicCountsProgress,
   epicCountsTotal,
+  findRoadmapGroup,
   groupBoardByEpic,
   groupCounts,
   memberProgress,
@@ -119,6 +121,51 @@ test("board rows group under their epic in queue order", () => {
 
   assert.deepEqual(buckets.get("epic-1")?.map((item) => item.slug), ["001-early", "003-late"]);
   assert.deepEqual(buckets.get("epic-2")?.map((item) => item.slug), ["002-other"]);
+});
+
+test("an explicit epicOrder renders above a better queue position", () => {
+  assert.ok(compareRoadmapMembers(
+    row({ slug: "042-low", epicOrder: 5000, queuePosition: 99 }),
+    row({ slug: "043-top", epicOrder: null, queuePosition: 1 }),
+  ) < 0);
+});
+
+test("ordered members sort by epicOrder asc, unordered members trail by queue position", () => {
+  const members = [
+    row({ slug: "044-tail", epicOrder: null, queuePosition: 7 }),
+    row({ slug: "043-second", epicOrder: 200, queuePosition: 9 }),
+    row({ slug: "042-first", epicOrder: 100, queuePosition: 8 }),
+    row({ slug: "045-tail", epicOrder: null, queuePosition: 2 }),
+  ];
+  assert.deepEqual(
+    [...members].sort(compareRoadmapMembers).map((item) => item.slug),
+    ["042-first", "043-second", "045-tail", "044-tail"],
+  );
+});
+
+test("equal orders and equal queue positions fall back to the slug", () => {
+  assert.ok(compareRoadmapMembers(
+    row({ slug: "042-a", epicOrder: 100, queuePosition: 5 }),
+    row({ slug: "043-b", epicOrder: 100, queuePosition: 5 }),
+  ) < 0);
+  assert.ok(compareRoadmapMembers(
+    row({ slug: "042-a", queuePosition: 5 }),
+    row({ slug: "043-b", queuePosition: 5 }),
+  ) < 0);
+});
+
+test("grouping renders the ordered block first and the queue tail behind it", () => {
+  const buckets = groupBoardByEpic(
+    [
+      row({ slug: "043-unordered", epicId: "epic-1", queuePosition: 1 }),
+      row({ slug: "042-ordered", epicId: "epic-1", epicOrder: 100, queuePosition: 9 }),
+    ],
+    new Set(["epic-1"]),
+  );
+  assert.deepEqual(
+    buckets.get("epic-1")?.map((item) => item.slug),
+    ["042-ordered", "043-unordered"],
+  );
 });
 
 test("rows with no epic or a dead epic id fold into the unassigned bucket", () => {
@@ -244,4 +291,26 @@ test("archived counts ride the rollup the same way active counts do", () => {
 test("a project without epics and without rows yields a fully empty layout", () => {
   const layout = buildRoadmapLayout([], []);
   assert.deepEqual(layout, { columns: [], unassigned: null, archived: [] });
+});
+
+test("findRoadmapGroup resolves live columns, the unassigned bucket and the archived tail", () => {
+  const layout = buildRoadmapLayout(
+    [
+      epic({ id: "epic-1", name: "Alpha" }),
+      epic({ id: "epic-2", name: "Beta", archived: true }),
+    ],
+    [
+      row({ slug: "042-a", epicId: "epic-1" }),
+      row({ slug: "043-b", epicId: "epic-2" }),
+      row({ slug: "044-c", epicId: null }),
+    ],
+  );
+
+  assert.equal(findRoadmapGroup(layout, "epic-1")?.name, "Alpha");
+  assert.equal(findRoadmapGroup(layout, "epic-2")?.name, "Beta");
+  assert.deepEqual(
+    findRoadmapGroup(layout, null)?.members.map((item) => item.slug) ?? null,
+    ["044-c"],
+  );
+  assert.equal(findRoadmapGroup(layout, "epic-gone"), null);
 });

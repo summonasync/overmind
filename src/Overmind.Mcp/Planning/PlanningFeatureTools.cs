@@ -209,7 +209,7 @@ public sealed class PlanningFeatureTools
     }
 
     [McpServerTool(Name = "planning_update_feature", Destructive = false, Idempotent = false)]
-    [Description("Edits a feature's title, body, priority, lane, codeSurfaces or epic membership; logNote is mandatory. Status: planning_set_feature_status; one section: planning_patch_feature.")]
+    [Description("Edits a feature's title, body, priority, lane, codeSurfaces or epic membership and order; logNote is mandatory. Status: planning_set_feature_status; one section: planning_patch_feature.")]
     public async Task<JsonElement> UpdateFeature(
         [Description("Feature slug.")] string slug,
         [Description("Why the edit happened (log line).")] string logNote,
@@ -219,6 +219,7 @@ public sealed class PlanningFeatureTools
         [Description("Lane name to assign; empty clears.")] string? lane = null,
         [Description("Repo-relative globs this feature touches.")] string[]? codeSurfaces = null,
         [Description("Epic id to assign; empty clears, omit keeps.")] string? epicId = null,
+        [Description("Epic order inside the epic; empty clears, omit keeps.")] string? epicOrder = null,
         [Description("Optional project id.")] Guid? projectId = null,
         [Description(OperationIdDescription)] Guid? operationId = null,
         CancellationToken ct = default)
@@ -260,6 +261,19 @@ public sealed class PlanningFeatureTools
                     ? JsonValue.Create(parsed)
                     : throw new McpException(
                         "epicId must be a GUID from planning_list_epics, or an empty string to clear the assignment.");
+            }
+        }
+
+        if (epicOrder is not null)
+        {
+            var trimmed = epicOrder.Trim();
+            payload["setOrder"] = true;
+            if (trimmed.Length > 0)
+            {
+                payload["epicOrder"] = int.TryParse(trimmed, out var parsed)
+                    ? JsonValue.Create(parsed)
+                    : throw new McpException(
+                        "epicOrder must be an integer position inside the epic, or an empty string to clear it.");
             }
         }
 

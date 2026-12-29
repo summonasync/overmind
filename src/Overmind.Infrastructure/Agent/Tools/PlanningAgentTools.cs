@@ -93,16 +93,16 @@ public static class PlanningAgentTools
 
     private static AgentToolSpec UpdateFeatureSpec(AgentLoopbackClient api) => new(
         "planning_update_feature",
-        "Partial edit of a feature: title, body, priority, lane, codeSurfaces or epicId. logNote is mandatory and lands in the feature log — always say why. A priority change moves the feature to the tail of its band.",
+        "Partial edit of a feature: title, body, priority, lane, codeSurfaces, epicId or epicOrder. logNote is mandatory and lands in the feature log — always say why. A priority change moves the feature to the tail of its band.",
         """
-        {"type":"object","properties":{"projectId":{"type":"string"},"slug":{"type":"string"},"title":{"type":"string"},"body":{"type":"string"},"priority":{"type":"string"},"lane":{"type":"string"},"codeSurfaces":{"type":"array","items":{"type":"string"}},"epicId":{"type":"string"},"logNote":{"type":"string"}},"required":["projectId","slug","logNote"]}
+        {"type":"object","properties":{"projectId":{"type":"string"},"slug":{"type":"string"},"title":{"type":"string"},"body":{"type":"string"},"priority":{"type":"string"},"lane":{"type":"string"},"codeSurfaces":{"type":"array","items":{"type":"string"}},"epicId":{"type":"string"},"epicOrder":{"type":"string"},"logNote":{"type":"string"}},"required":["projectId","slug","logNote"]}
         """,
         async (args, ct) => await api.PostAsync(
             $"{ProjectPath(AgentToolArgs.RequiredProjectId(args))}/features/{Uri.EscapeDataString(AgentToolArgs.RequiredString(args, "slug"))}/update",
-            EpicPayload(args),
+            FeatureUpdatePayload(args),
             ct));
 
-    private static Dictionary<string, object?> EpicPayload(JsonElement args)
+    private static Dictionary<string, object?> FeatureUpdatePayload(JsonElement args)
     {
         var payload = new AgentToolPayload()
             .Set("title", AgentToolArgs.OptionalString(args, "title"))
@@ -116,6 +116,12 @@ public static class PlanningAgentTools
         {
             payload.Set("setEpic", true);
             payload.Set("epicId", intent.EpicId);
+        }
+
+        if (OrderIntent(args) is { } orderIntent)
+        {
+            payload.Set("setOrder", true);
+            payload.Set("epicOrder", orderIntent.EpicOrder);
         }
 
         return payload.Build();
@@ -144,6 +150,30 @@ public static class PlanningAgentTools
 
     private static ArgumentException EpicArgError() =>
         new("Argument 'epicId' must be a GUID string, or an empty string to clear the assignment.");
+
+    private static (int? EpicOrder, bool Clear)? OrderIntent(JsonElement args)
+    {
+        if (!args.TryGetProperty("epicOrder", out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw OrderArgError();
+        }
+
+        var raw = value.GetString()!;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return (null, true);
+        }
+
+        return int.TryParse(raw, out var order) ? (order, false) : throw OrderArgError();
+    }
+
+    private static ArgumentException OrderArgError() =>
+        new("Argument 'epicOrder' must be an integer position inside the epic, or an empty string to clear it.");
 
     private static AgentToolSpec CreateEpicSpec(AgentLoopbackClient api) => new(
         "planning_create_epic",

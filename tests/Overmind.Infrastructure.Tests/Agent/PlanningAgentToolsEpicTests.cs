@@ -80,6 +80,71 @@ public sealed class PlanningAgentToolsEpicTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateFeature_WithEpicOrder_SendsOrderWriteToTheWire()
+    {
+        var registry = CreateRegistry();
+
+        var result = await registry.InvokeAsync(
+            "planning_update_feature",
+            JsonSerializer.SerializeToElement(new { projectId = Guid.NewGuid(), slug = "demo", logNote = "position 2", epicOrder = "2" }),
+            default,
+            CancellationToken.None);
+
+        result.TryGetProperty("error", out _).ShouldBeFalse(result.GetRawText());
+        var body = await _handler.BodyAsync();
+        body.ShouldContain("\"setOrder\":true");
+        body.ShouldContain("\"epicOrder\":2");
+        body.ShouldNotContain("setEpic");
+    }
+
+    [Fact]
+    public async Task UpdateFeature_WithBlankEpicOrder_SendsAClearingOrderWrite()
+    {
+        var registry = CreateRegistry();
+
+        await registry.InvokeAsync(
+            "planning_update_feature",
+            JsonSerializer.SerializeToElement(new { projectId = Guid.NewGuid(), slug = "demo", logNote = "back to fallback", epicOrder = "" }),
+            default,
+            CancellationToken.None);
+
+        var body = await _handler.BodyAsync();
+        body.ShouldContain("\"setOrder\":true");
+        body.ShouldNotContain("\"epicOrder\"");
+    }
+
+    [Fact]
+    public async Task UpdateFeature_WithoutEpicOrder_LeavesOrderOutOfTheWire()
+    {
+        var registry = CreateRegistry();
+
+        await registry.InvokeAsync(
+            "planning_update_feature",
+            JsonSerializer.SerializeToElement(new { projectId = Guid.NewGuid(), slug = "demo", logNote = "rename only", title = "New" }),
+            default,
+            CancellationToken.None);
+
+        var body = await _handler.BodyAsync();
+        body.ShouldNotContain("setOrder");
+        body.ShouldNotContain("epicOrder");
+    }
+
+    [Fact]
+    public async Task UpdateFeature_WithMalformedEpicOrder_IsRefusedBeforeAnyRequest()
+    {
+        var registry = CreateRegistry();
+
+        var result = await registry.InvokeAsync(
+            "planning_update_feature",
+            JsonSerializer.SerializeToElement(new { projectId = Guid.NewGuid(), slug = "demo", logNote = "bad", epicOrder = "second" }),
+            default,
+            CancellationToken.None);
+
+        result.GetProperty("error").GetString()!.ShouldContain("'epicOrder'");
+        _handler.Requested.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task CreateEpic_PostsToTheProjectEpicsDoor()
     {
         var registry = CreateRegistry();

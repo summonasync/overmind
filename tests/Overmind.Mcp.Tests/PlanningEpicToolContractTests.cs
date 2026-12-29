@@ -230,4 +230,71 @@ public sealed class PlanningEpicToolContractTests : McpSessionTestBase
         Stub.Requests.ShouldNotContain(r =>
             r.Method == "POST" && r.Path.EndsWith("/update", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task UpdateFeature_WithEpicOrder_SendsTheOrderWrite()
+    {
+        var response = await Driver.CallToolAsync("planning_update_feature", new JsonObject
+        {
+            ["slug"] = Canned.PlanningSlug,
+            ["logNote"] = "position 2",
+            ["epicOrder"] = "2"
+        });
+
+        response["result"]!["isError"].ShouldBeNull();
+        var request = FindRequest("POST", $"/api/agent/projects/{Canned.ProjectId}/planning/features/{Canned.PlanningSlug}/update");
+        var body = JsonNode.Parse(request.Body)!.AsObject();
+        body["setOrder"]!.GetValue<bool>().ShouldBeTrue();
+        body["epicOrder"]!.GetValue<int>().ShouldBe(2);
+        body.ContainsKey("setEpic").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateFeature_WithBlankEpicOrder_SendsAClearingOrderWrite()
+    {
+        await Driver.CallToolAsync("planning_update_feature", new JsonObject
+        {
+            ["slug"] = Canned.PlanningSlug,
+            ["logNote"] = "back to fallback",
+            ["epicOrder"] = ""
+        });
+
+        var request = FindRequest("POST", $"/api/agent/projects/{Canned.ProjectId}/planning/features/{Canned.PlanningSlug}/update");
+        var body = JsonNode.Parse(request.Body)!.AsObject();
+        body["setOrder"]!.GetValue<bool>().ShouldBeTrue();
+        body.ContainsKey("epicOrder").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateFeature_WithoutEpicOrder_LeavesOrderOutOfTheWire()
+    {
+        await Driver.CallToolAsync("planning_update_feature", new JsonObject
+        {
+            ["slug"] = Canned.PlanningSlug,
+            ["logNote"] = "rename only",
+            ["title"] = "Renamed"
+        });
+
+        var request = FindRequest("POST", $"/api/agent/projects/{Canned.ProjectId}/planning/features/{Canned.PlanningSlug}/update");
+        var body = JsonNode.Parse(request.Body)!.AsObject();
+        body.ContainsKey("setOrder").ShouldBeFalse();
+        body.ContainsKey("epicOrder").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateFeature_WithMalformedEpicOrder_IsRefusedBeforeTheWire()
+    {
+        var response = await Driver.CallToolAsync("planning_update_feature", new JsonObject
+        {
+            ["slug"] = Canned.PlanningSlug,
+            ["logNote"] = "bad order",
+            ["epicOrder"] = "second"
+        });
+
+        var result = response["result"];
+        result.ShouldNotBeNull("expected a JSON-RPC result, got: " + response.ToJsonString());
+        result!["isError"]!.GetValue<bool>().ShouldBeTrue("expected a tool error, got: " + response.ToJsonString());
+        Stub.Requests.ShouldNotContain(r =>
+            r.Method == "POST" && r.Path.EndsWith("/update", StringComparison.Ordinal));
+    }
 }

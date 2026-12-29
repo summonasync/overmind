@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useDraggable } from "@dnd-kit/core";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/badge";
 import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
@@ -11,7 +11,13 @@ import { FeatureClaimChip } from "@/features/planning/components/feature-claim-c
 import { FeatureNumberBadge } from "@/features/planning/components/feature-number-badge";
 import { hasEstimate } from "@/features/planning/lib/estimate-format";
 import { featureStatusTone } from "@/features/planning/lib/status-tone";
-import { roadmapDragTransform, roadmapFeatureDragData, roadmapFeatureDragId } from "@/features/planning/lib/roadmap-dnd-data";
+import {
+  roadmapCardDroppableData,
+  roadmapCardDroppableId,
+  roadmapDragTransform,
+  roadmapFeatureDragData,
+  roadmapFeatureDragId,
+} from "@/features/planning/lib/roadmap-dnd-data";
 import type {
   PlanningFeatureBoardItem,
   PlanningFeatureStatus,
@@ -47,6 +53,10 @@ export function RoadmapFeatureCard({
       id: roadmapFeatureDragId(item.slug),
       data: roadmapFeatureDragData(item.slug, fromEpicId, fromEpicName),
     });
+  const { setNodeRef: setDropNodeRef } = useDroppable({
+    id: roadmapCardDroppableId(item.slug),
+    data: roadmapCardDroppableData(item.slug, fromEpicId, fromEpicName),
+  });
   const style: CSSProperties | undefined =
     transform === null ? undefined : { transform: roadmapDragTransform(transform) };
 
@@ -55,6 +65,7 @@ export function RoadmapFeatureCard({
       ref={(element) => {
         setNodeRef(element);
         setActivatorNodeRef(element);
+        setDropNodeRef(element);
       }}
       {...listeners}
       {...attributes}

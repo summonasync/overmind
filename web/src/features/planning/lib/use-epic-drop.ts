@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/client";
-import { epicAssignmentBody, previewEpicAssignment } from "@/features/planning/lib/roadmap-optimistic";
+import { epicMoveBody, previewEpicMove } from "@/features/planning/lib/roadmap-optimistic";
 import { ROADMAP_DROP_BUSY_MESSAGE } from "@/features/planning/lib/roadmap-drop-plan";
 import { epicsKeys, planningKeys } from "@/features/planning/queries";
 import { updatePlanningFeature } from "@/features/planning/api";
@@ -20,8 +20,10 @@ export interface EpicDropMove {
   title: string;
   fromEpicId: string | null;
   fromEpicName: string | null;
+  fromEpicOrder: number | null;
   toEpicId: string | null;
   toEpicName: string | null;
+  toEpicOrder: number | null;
 }
 
 export interface EpicDropController {
@@ -38,9 +40,11 @@ interface ReassignInput {
   slug: string;
   epicId: string | null;
   epicName: string | null;
+  epicOrder: number | null;
   title: string;
   fromEpicId: string | null;
   fromEpicName: string | null;
+  fromEpicOrder: number | null;
   undo: boolean;
 }
 
@@ -48,6 +52,7 @@ const REFUSAL_MESSAGES: Record<string, string> = {
   MissingEpic: "That epic no longer exists — the move rolled back",
   EpicArchived: "That epic is archived — the move rolled back",
   EpicProjectMismatch: "That epic belongs to another project — the move rolled back",
+  EpicOrderWithoutEpic: "A position only exists inside an epic — the move rolled back",
 };
 
 function dropFailureMessage(error: unknown): string {
@@ -69,13 +74,18 @@ export function useEpicDrop(projectId: string): EpicDropController {
   const boardKey = planningKeys.board(projectId);
 
   const reassign = useMutation({
-    mutationFn: ({ slug, epicId }: ReassignInput) =>
-      updatePlanningFeature(projectId, slug, epicAssignmentBody(epicId)),
-    onMutate: async ({ slug, epicId, epicName }): Promise<PlanningFeatureBoardItem[] | undefined> => {
+    mutationFn: ({ slug, epicId, epicOrder }: ReassignInput) =>
+      updatePlanningFeature(projectId, slug, epicMoveBody(epicId, epicOrder)),
+    onMutate: async ({
+      slug,
+      epicId,
+      epicName,
+      epicOrder,
+    }): Promise<PlanningFeatureBoardItem[] | undefined> => {
       await queryClient.cancelQueries({ queryKey: boardKey });
       const snapshot = queryClient.getQueryData<PlanningFeatureBoardItem[]>(boardKey);
       if (snapshot !== undefined) {
-        queryClient.setQueryData(boardKey, previewEpicAssignment(snapshot, slug, epicId, epicName));
+        queryClient.setQueryData(boardKey, previewEpicMove(snapshot, slug, epicId, epicName, epicOrder));
       }
       return snapshot;
     },
@@ -88,8 +98,10 @@ export function useEpicDrop(projectId: string): EpicDropController {
           title: variables.title,
           fromEpicId: variables.fromEpicId,
           fromEpicName: variables.fromEpicName,
+          fromEpicOrder: variables.fromEpicOrder,
           toEpicId: variables.epicId,
           toEpicName: variables.epicName,
+          toEpicOrder: variables.epicOrder,
         });
       }
       queryClient.invalidateQueries({ queryKey: boardKey });
@@ -125,9 +137,11 @@ export function useEpicDrop(projectId: string): EpicDropController {
         slug: plan.slug,
         epicId: plan.epicId,
         epicName: plan.epicName,
+        epicOrder: plan.epicOrder,
         title: dragged?.title ?? plan.slug,
         fromEpicId: dragged?.epicId ?? null,
         fromEpicName: dragged?.epicName ?? null,
+        fromEpicOrder: dragged?.epicOrder ?? null,
         undo: false,
       });
     },
@@ -144,9 +158,11 @@ export function useEpicDrop(projectId: string): EpicDropController {
       slug: lastMove.slug,
       epicId: lastMove.fromEpicId,
       epicName: lastMove.fromEpicName,
+      epicOrder: lastMove.fromEpicOrder,
       title: lastMove.title,
       fromEpicId: lastMove.toEpicId,
       fromEpicName: lastMove.toEpicName,
+      fromEpicOrder: lastMove.toEpicOrder,
       undo: true,
     });
   }, [lastMove, reassign]);

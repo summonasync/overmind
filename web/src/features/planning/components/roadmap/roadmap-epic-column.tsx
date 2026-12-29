@@ -17,6 +17,7 @@ interface RoadmapEpicColumnProps {
   projectId: string;
   numbering: ProjectNumbering;
   estimateDisplay: EstimateDisplayMode;
+  dropIndex?: number | null;
 }
 
 export function RoadmapEpicColumn({
@@ -24,6 +25,7 @@ export function RoadmapEpicColumn({
   projectId,
   numbering,
   estimateDisplay,
+  dropIndex = null,
 }: RoadmapEpicColumnProps) {
   const { isOver, setNodeRef } = useDroppable({
     id: roadmapColumnDroppableId(group.epicId),
@@ -47,6 +49,7 @@ export function RoadmapEpicColumn({
         estimateDisplay={estimateDisplay}
         fromEpicId={group.epicId}
         fromEpicName={group.name}
+        indicatorIndex={dropIndex}
       />
     </section>
   );
