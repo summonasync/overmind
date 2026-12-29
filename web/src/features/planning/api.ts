@@ -63,6 +63,7 @@ export function updatePlanningFeature(
     lane: values.lane ?? null,
     ...estimateWrite(values),
     ...epicWrite(values),
+    ...orderWrite(values),
   });
 }
 
@@ -87,6 +88,13 @@ function epicWrite(values: UpdatePlanningFeatureValues): Record<string, unknown>
     return {};
   }
   return epicAssignmentBody(values.epicId ?? null);
+}
+
+function orderWrite(values: UpdatePlanningFeatureValues): Record<string, unknown> {
+  if (values.setOrder !== true) {
+    return {};
+  }
+  return { setOrder: true, epicOrder: values.epicOrder ?? null };
 }
 
 export function deletePlanningFeature(projectId: string, slug: string): Promise<void> {

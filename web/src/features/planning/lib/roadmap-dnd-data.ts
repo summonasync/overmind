@@ -1,5 +1,6 @@
 export const ROADMAP_DND_FEATURE = "roadmap-feature";
 export const ROADMAP_DND_COLUMN = "roadmap-column";
+export const ROADMAP_DND_CARD = "roadmap-card";
 
 export interface RoadmapFeatureDragData {
   kind: typeof ROADMAP_DND_FEATURE;
@@ -14,7 +15,14 @@ export interface RoadmapColumnDroppableData {
   epicName: string | null;
 }
 
-export type RoadmapDropTargetData = RoadmapColumnDroppableData;
+export interface RoadmapCardDroppableData {
+  kind: typeof ROADMAP_DND_CARD;
+  slug: string;
+  epicId: string | null;
+  epicName: string | null;
+}
+
+export type RoadmapDropTargetData = RoadmapColumnDroppableData | RoadmapCardDroppableData;
 
 export function roadmapFeatureDragId(slug: string): string {
   return `${ROADMAP_DND_FEATURE}:${slug}`;
@@ -22,6 +30,10 @@ export function roadmapFeatureDragId(slug: string): string {
 
 export function roadmapColumnDroppableId(epicId: string | null): string {
   return epicId === null ? "roadmap-column:none" : `roadmap-column:${epicId}`;
+}
+
+export function roadmapCardDroppableId(slug: string): string {
+  return `${ROADMAP_DND_CARD}:${slug}`;
 }
 
 export function roadmapFeatureDragData(
@@ -37,6 +49,14 @@ export function roadmapColumnDroppableData(
   epicName: string | null,
 ): RoadmapColumnDroppableData {
   return { kind: ROADMAP_DND_COLUMN, epicId, epicName };
+}
+
+export function roadmapCardDroppableData(
+  slug: string,
+  epicId: string | null,
+  epicName: string | null,
+): RoadmapCardDroppableData {
+  return { kind: ROADMAP_DND_CARD, slug, epicId, epicName };
 }
 
 function asRecord(data: unknown): Record<string, unknown> | null {
@@ -68,7 +88,24 @@ export function parseRoadmapFeatureDrag(data: unknown): RoadmapFeatureDragData |
 
 export function parseRoadmapDropTarget(data: unknown): RoadmapDropTargetData | null {
   const target = asRecord(data);
-  if (target === null || target.kind !== ROADMAP_DND_COLUMN) {
+  if (target === null) {
+    return null;
+  }
+  if (target.kind === ROADMAP_DND_CARD) {
+    if (typeof target.slug !== "string" || target.slug.length === 0) {
+      return null;
+    }
+    if (target.epicId !== null && typeof target.epicId !== "string") {
+      return null;
+    }
+    return {
+      kind: ROADMAP_DND_CARD,
+      slug: target.slug,
+      epicId: target.epicId as string | null,
+      epicName: optionalName(target),
+    };
+  }
+  if (target.kind !== ROADMAP_DND_COLUMN) {
     return null;
   }
   if (target.epicId !== null && typeof target.epicId !== "string") {

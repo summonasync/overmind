@@ -149,6 +149,7 @@ export interface PlanningFeatureBoardItem {
   estimateBand?: EstimateBand | null;
   epicId?: string | null;
   epicName?: string | null;
+  epicOrder?: number | null;
 }
 
 export interface PlanningEpicCounts {
@@ -342,6 +343,8 @@ export interface UpdatePlanningFeatureValues {
   estimateBucket?: string | null;
   setEpic?: boolean;
   epicId?: string | null;
+  setOrder?: boolean;
+  epicOrder?: number | null;
 }
 
 export interface CreatePlanningArtifactValues {

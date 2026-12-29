@@ -89,7 +89,7 @@ The full feature board of one project. Read-only and idempotent.
 (`claimedByAlias`, `claimedByVendor`, `claimedAt`, `claimState` alive | stale | ended, `released`
 only for the orphan whose holder session row is gone). Rows carry the epic membership when the
 feature is assigned: `epicId` plus the epic's `epicName`, and `epicOrder` once a position inside
-that epic is set — no order, no key. Unassigned features carry neither epic key.
+that epic is set — no order, no key. Unassigned features carry no epic keys.
 `stale`, `ended` and `released` claims
 are take-over-able through `planning_claim_feature`; only a live holder blocks.
 

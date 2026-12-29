@@ -7,9 +7,21 @@ import { ErrorText } from "@/shared/ui/error-text";
 import type { EstimateDisplayMode } from "@/shared/lib/estimate-display";
 import { formatFeatureNumber } from "@/shared/lib/feature-number";
 import type { ProjectNumbering } from "@/shared/lib/feature-number";
-import { planRoadmapDrop } from "@/features/planning/lib/roadmap-drop-plan";
-import { buildRoadmapLayout, ROADMAP_UNASSIGNED_NAME } from "@/features/planning/lib/roadmap-groups";
+import {
+  planRoadmapDrop,
+  roadmapIndicatorIndex,
+  roadmapInsertionIndex,
+} from "@/features/planning/lib/roadmap-drop-plan";
+import {
+  buildRoadmapLayout,
+  findRoadmapGroup,
+  ROADMAP_UNASSIGNED_NAME,
+} from "@/features/planning/lib/roadmap-groups";
 import type { RoadmapGroup } from "@/features/planning/lib/roadmap-groups";
+import type {
+  RoadmapDropTargetData,
+  RoadmapFeatureDragData,
+} from "@/features/planning/lib/roadmap-dnd-data";
 import { useEpicDrop } from "@/features/planning/lib/use-epic-drop";
 import { boardQueryOptions, epicsQueryOptions } from "@/features/planning/queries";
 import { RoadmapArchivedEpics } from "./roadmap-archived-epics";
@@ -74,6 +86,7 @@ export function RoadmapCanvas({
   const board = useQuery(boardQueryOptions(projectId));
   const drop = useEpicDrop(projectId);
   const [dragSlug, setDragSlug] = useState<string | null>(null);
+  const [overPlan, setOverPlan] = useState<{ epicId: string | null; index: number } | null>(null);
 
   const resolveGhostCard = useCallback(
     (slug: string): RoadmapDragGhostCard | null => {
@@ -116,6 +129,30 @@ export function RoadmapCanvas({
 
   const layout = buildRoadmapLayout(epics.data.epics, board.data);
 
+  const handleOverChange = (
+    drag: RoadmapFeatureDragData | null,
+    target: RoadmapDropTargetData | null,
+  ) => {
+    if (drag === null || target === null) {
+      setOverPlan(null);
+      return;
+    }
+    const members = findRoadmapGroup(layout, target.epicId)?.members ?? [];
+    const plan = planRoadmapDrop(drag, target, members);
+    if (plan.kind !== "assign") {
+      setOverPlan(null);
+      return;
+    }
+    setOverPlan({
+      epicId: target.epicId,
+      index: roadmapIndicatorIndex(
+        members,
+        drag.slug,
+        roadmapInsertionIndex(members, drag.slug, target),
+      ),
+    });
+  };
+
   if (layout.columns.length === 0 && layout.unassigned === null && layout.archived.length === 0) {
     return <RoadmapEmptyState onCreateEpic={onCreateEpic} />;
   }
@@ -137,8 +174,17 @@ export function RoadmapCanvas({
         onDismissError={drop.clearDropError}
       />
       <RoadmapDndProvider
-        onDrop={(drag, target) => drop.applyDrop(planRoadmapDrop(drag, target))}
+        onDrop={(drag, target) =>
+          drop.applyDrop(
+            planRoadmapDrop(
+              drag,
+              target,
+              findRoadmapGroup(layout, target?.epicId ?? null)?.members ?? [],
+            ),
+          )
+        }
         onDragChange={(drag) => setDragSlug(drag?.slug ?? null)}
+        onOverChange={handleOverChange}
         resolveGhostCard={resolveGhostCard}
       >
         <div className="flex gap-4 overflow-x-auto pb-2">
@@ -149,6 +195,7 @@ export function RoadmapCanvas({
               projectId={projectId}
               numbering={numbering}
               estimateDisplay={estimateDisplay}
+              dropIndex={overPlan !== null && overPlan.epicId === group.epicId ? overPlan.index : null}
             />
           ))}
           {unassigned !== null ? (
@@ -158,6 +205,9 @@ export function RoadmapCanvas({
               projectId={projectId}
               numbering={numbering}
               estimateDisplay={estimateDisplay}
+              dropIndex={
+                overPlan !== null && overPlan.epicId === unassigned.epicId ? overPlan.index : null
+              }
             />
           ) : null}
         </div>
